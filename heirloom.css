@@ -267,8 +267,8 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
 .start-gate {
   position: absolute; inset: 0; z-index: 99990;
   display: grid; place-items: center;
-  background: rgba(8, 22, 16, 0.46);
-  backdrop-filter: blur(4px);
+  background: rgba(8, 22, 16, 0.22);
+  backdrop-filter: blur(1px);
   border-radius: inherit;
 }
 .start-gate[hidden] { display: none; }
