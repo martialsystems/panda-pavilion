@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=score15";
-import * as G from "./solver/gen.mjs?v=score15";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=score15";
-import { rerollClassic } from "./solver/reroll.mjs?v=score15";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=score15";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=score15";
-import { assignVisualFaces } from "./solver/visual.mjs?v=score15";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=score15";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=score15";
+import * as C from "./solver/classic.mjs?v=gate16";
+import * as G from "./solver/gen.mjs?v=gate16";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=gate16";
+import { rerollClassic } from "./solver/reroll.mjs?v=gate16";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=gate16";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=gate16";
+import { assignVisualFaces } from "./solver/visual.mjs?v=gate16";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=gate16";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=gate16";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -246,6 +246,12 @@ function renderClockControls() {
   $("timeStat").hidden = !timerOn;
   $("smTimeGroup").hidden = !timerOn;
   for (const id of ["timerBtn", "smTimer"]) { $(id).textContent = timerOn ? "Timer: On" : "Timer: Off"; $(id).setAttribute("aria-pressed", String(timerOn)); }
+  const gate = $("startGate");
+  if (gate) {
+    const gated = timerOn && !S.running && !S.over;
+    gate.hidden = !gated;
+    $("startGateBtn").textContent = S.clockStarted ? "Resume Timer" : "Start Timer";
+  }
 }
 function setTimerOn(on) {
   timerOn = on; store.set("heirloom.timer", on);
@@ -443,7 +449,7 @@ function clearMismatch() {
 
 // ---------- interaction ----------
 function onTile(p) {
-  if (S.over || S.lock || !C.has(S.m, p)) return;
+  if (S.over || S.lock || (timerOn && !S.running) || !C.has(S.m, p)) return;
   if (!C.isFree(S.L, S.m, p)) { sfx.bad(); return; }
   if (sealed(p)) { sfx.bad(); const left = S.seals[p] - S.clearedPairs; flash("This tile is sealed until " + left + " more pair" + (left === 1 ? " is" : "s are") + " cleared."); return; }
   S.touched = true;
@@ -762,6 +768,7 @@ function undo() {
 }
 
 function hint() {
+  if (timerOn && !S.running) return;
   S.hints++;
   clearMismatch();
   for (const el of tileEls) el.classList.remove("hint");
@@ -996,6 +1003,7 @@ for (const [sm, main] of [["smUndo", "undoBtn"], ["smHint", "hintBtn"], ["smRero
   $(sm).addEventListener("click", () => { $(main).click(); closeAutoMenu(); });
 }
 $("startBtn").addEventListener("click", toggleClock);
+$("startGateBtn").addEventListener("click", toggleClock);
 $("smStart").addEventListener("click", toggleClock);
 $("timerBtn").addEventListener("click", () => setTimerOn(!timerOn));
 $("smTimer").addEventListener("click", () => setTimerOn(!timerOn));
