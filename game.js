@@ -1,0 +1,1032 @@
+// Panda Pavilion test build: six modes on top of the verified single-solution solvers.
+import * as C from "./solver/classic.mjs?v=score15";
+import * as G from "./solver/gen.mjs?v=score15";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=score15";
+import { rerollClassic } from "./solver/reroll.mjs?v=score15";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=score15";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=score15";
+import { assignVisualFaces } from "./solver/visual.mjs?v=score15";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=score15";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=score15";
+
+const MODES = {
+  classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
+  tray: { label: "4-Box", kind: "tray", note: "Tap a free tile to move it into the four-slot tray. Two matching tiles in the tray clear together, and four unmatched tiles in the tray fill it. Every tile is face-up." },
+  unlimited: { label: "Unlimited", kind: "pair", endless: true, note: "A never-ending rising board. Match free tiles across any visible layer to dig down through the stacks. Once the top layer is completely cleared, the whole board rises up one level and a fresh staggered layer spawns underneath." },
+  memory: { label: "Memory Table", kind: "pair", note: "Every tile starts face-down. Select a free tile to flip it; it stays face-up until you pick a second tile. A matching pair clears, and a mismatch stays visible for a moment before both flip back." },
+  wax: { label: "Wax Seal", kind: "pair", note: "Sealed tiles carry a wax stamp and cannot be matched until enough pairs have been cleared. The count on each seal shows how many more pairs are needed." },
+  curtain: { label: "Curtain Layers", kind: "pair", note: "Every tile under another tile starts face-down and stays face-down after it is uncovered, until you select it." },
+};
+const TIER_NAMES = { 1: "Courtyard", 2: "Bamboo Bridge", 3: "Twin Pavilions", 4: "Jade Pagoda", 5: "Dragon Gate", 6: "Shanghai Turtle", 7: "Ring & Cross" };
+function chosenLayout(tier) {
+  if (layoutChoice !== "auto") return Number(layoutChoice);
+  return isEndless() ? 7 : tier;
+}
+const PEEK_MS = 1400;
+const MISMATCH_MS = 650;
+const NEXT_BOARD_MS = 2200;
+
+const $ = (id) => document.getElementById(id);
+const table = $("table");
+
+// ---------- persistence ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const players = {};
+function player(mode) {
+  if (!players[mode]) players[mode] = Object.assign(newPlayer(), store.get("heirloom.player." + mode, {}));
+  return players[mode];
+}
+function savePlayer(mode) { store.set("heirloom.player." + mode, players[mode]); }
+
+let run = Object.assign({ streak: 0, best: 0, pairs: 0, boards: 0, rises: 0 }, store.get("heirloom.unlimited", {}));
+const highScores = store.get("heirloom.highscores", {});
+function saveRun() { store.set("heirloom.unlimited", run); }
+function saveHighScore(mode, val) {
+  if (val > (highScores[mode] || 0)) { highScores[mode] = val; store.set("heirloom.highscores", highScores); }
+}
+
+// Classic Mahjong Solitaire scoring: base points by suit x consecutive same-suit chain multiplier.
+const SUIT_INFO = {
+  char:   { label: "Characters", base: 20 },
+  dots:   { label: "Dots",       base: 40 },
+  bamboo: { label: "Bamboo",     base: 60 },
+  wind:   { label: "Winds",      base: 80 },
+  dragon: { label: "Dragons",    base: 100 },
+  season: { label: "Seasons",    base: 140 },
+};
+function faceSuit(f) {
+  const k = ((f % 38) + 38) % 38;
+  if (k < 9)  return "dots";
+  if (k < 18) return "bamboo";
+  if (k < 27) return "char";
+  if (k < 31) return "wind";
+  if (k < 34) return "dragon";
+  return "season";
+}
+function spawnScoreFloat(x, y, pts, tag, isChain) {
+  const pop = document.createElement("div");
+  pop.className = "score-float" + (isChain ? " chain" : "");
+  pop.style.left = Math.round(x) + "px";
+  pop.style.top = Math.round(y) + "px";
+  pop.innerHTML = '<span class="pts">+' + pts.toLocaleString() + '</span>' + (tag ? '<span class="tag">' + tag + '</span>' : '');
+  table.appendChild(pop);
+  setTimeout(() => pop.remove(), 1000);
+}
+function pulseScore() {
+  for (const id of ["scoreOut", "smScore"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.classList.remove("score-pop");
+    void el.offsetWidth;
+    el.classList.add("score-pop");
+  }
+}
+function tileCenter(p) {
+  const el = tileEls[p];
+  if (!el) return { x: table.clientWidth / 2, y: table.clientHeight / 2 };
+  return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
+}
+function awardMatch(face, pA, pB) {
+  const suit = faceSuit(face);
+  const info = SUIT_INFO[suit];
+  if (S.lastSuit === suit) S.suitChain++;
+  else { S.lastSuit = suit; S.suitChain = 1; }
+  const pts = info.base * S.suitChain;
+  S.score += pts;
+  saveHighScore(S.mode, S.score);
+  const cA = tileCenter(pA);
+  const cB = pB !== undefined ? tileCenter(pB) : cA;
+  const tag = S.suitChain >= 2 ? (info.label + " ×" + S.suitChain) : "";
+  spawnScoreFloat((cA.x + cB.x) / 2, (cA.y + cB.y) / 2, pts, tag, S.suitChain >= 2);
+  pulseScore();
+}
+function awardBonus(pts, tag) {
+  S.score += pts;
+  saveHighScore(S.mode, S.score);
+  spawnScoreFloat(table.clientWidth / 2, table.clientHeight * 0.44, pts, tag, true);
+  pulseScore();
+}
+
+// ---------- dynamic difficulty (pressure shaping only; deals stay guaranteed solvable) ----------
+let dda = loadDDA(store);
+const DDA_MODES = new Set(["classic", "tray", "memory", "wax", "curtain"]);
+function ddaActive() { return DDA_MODES.has(S.mode); }
+function levers() { return ddaActive() ? ddaLevers(dda, S.mode) : { pressure: 0.5, deepBias: 0.5, curtainShare: 1, sealScale: 1, promoteShift: 0, demoteShift: 0, relief: 0 }; }
+function boardProgress() { return S.L ? 1 - C.popcount(S.m) / S.L.n : 0; }
+function noteAbandon(earlyQuit) {
+  if (!ddaActive() || !S.L || S.over || !S.touched) return;
+  const pairs = Math.max(1, S.clearedPairs);
+  const secs = (S.elapsed + (S.running ? performance.now() - S.started : 0)) / 1000;
+  recordBoard(dda, { mode: S.mode, cleared: false, earlyQuit, stalled: !earlyQuit, progress: boardProgress(), secPerPair: secs / pairs, hints: S.hints, undos: S.undos, rerolls: S.rerolls });
+  saveDDA(store, dda);
+  S.touched = false; // count each abandoned board once
+}
+// Layout picker: "auto" follows the skill tier, except Unlimited, which defaults to Ring & Cross.
+let layoutChoice = store.get("heirloom.layout", "auto");
+if (!(layoutChoice === "auto" || (Number(layoutChoice) >= 1 && Number(layoutChoice) <= 7))) layoutChoice = "auto";
+
+// Tray mode uses lighter promotion thresholds, because the sandbox showed it promotes slowly.
+function updateTrayPlayer(p, x, shift = {}) {
+  const a = p.boards < 5 ? 0.35 : 0.2;
+  p.skill = (1 - a) * p.skill + a * x;
+  p.recent.push(x); if (p.recent.length > 4) p.recent.shift();
+  p.boards++; p.boardsAtTier++;
+  if (p.hold > 0) p.hold--;
+  const avg = p.recent.reduce((s, v) => s + v, 0) / p.recent.length;
+  let next = p.tier;
+  if (p.hold === 0 && p.boardsAtTier >= 3) {
+    if (p.tier < 6 && p.skill >= 0.66 + (shift.promote ?? 0) && avg >= 0.62 + (shift.promote ?? 0)) next = p.tier + 1;
+    else if (p.tier > 1 && p.recent.length >= 4 && p.skill <= 0.34 + (shift.demote ?? 0) && avg <= 0.34 + (shift.demote ?? 0)) next = p.tier - 1;
+  }
+  if (next !== p.tier) { p.changes.push({ board: p.boards, from: p.tier, to: next }); p.tier = next; p.boardsAtTier = 0; p.hold = 2; p.recent = []; }
+  p.history.push(p.tier);
+}
+
+// ---------- sound ----------
+let soundOn = store.get("heirloom.sound", true);
+let actx = null;
+function tone(freq, dur, type = "triangle", gain = 0.08, delay = 0) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch {}
+}
+const sfx = {
+  click: () => tone(880, 0.05, "square", 0.03),
+  peek: () => tone(520, 0.07, "triangle", 0.04),
+  match: () => { tone(660, 0.12, "triangle", 0.07); tone(990, 0.18, "sine", 0.05, 0.05); },
+  bad: () => tone(180, 0.12, "sawtooth", 0.03),
+  rise: () => { [392, 523, 659].forEach((f, i) => tone(f, 0.18, "triangle", 0.05, i * 0.06)); },
+  win: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.3, "triangle", 0.06, i * 0.11)); },
+};
+
+// ---------- game state ----------
+const S = {
+  mode: store.get("heirloom.mode", "classic"),
+  fresh: [], arrived: [], bounds: null, topLayer: 0, baseLayer0: [], rises: 0, riseTimer: 0,
+  board: null, L: null, face: null, m: null, tray: [],
+  down: null, peek: -1, peekTimer: 0, selected: -1,
+  shown: [], lock: false, mismatchTimer: 0, nextTimer: 0, touched: false, hintTimer: 0, dealTimer: 0, deals: 0,
+  seals: null, witness: null, trayWitness: null,
+  history: [], hints: 0, undos: 0, rerolls: 0, mistakes: 0,
+  started: 0, elapsed: 0, running: false, clearedPairs: 0, over: false,
+  stats: { buildMs: 0, verifyMs: 0, unique: false, rerollMs: 0, rerollOk: 0, rerollFail: 0, lastScore: null },
+};
+
+function isTray() { return MODES[S.mode].kind === "tray"; }
+// Face-down tiles belong only to the hide modes.
+const HIDE_MODES = new Set(["memory", "curtain"]);
+function isEndless() { return !!MODES[S.mode].endless; }
+
+function makeFaceDown(mode, L, tier, blanks, curtainShare = 1) {
+  const down = new Uint8Array(L.n);
+  const start = C.fullMask(L);
+  if (mode === "memory") down.fill(1);
+  else if (mode === "curtain") {
+    // DDA sets how many of the covered tiles start face-down; the deepest covered tiles hide first.
+    const cand = [];
+    for (let p = 0; p < L.n; p++) if (L.positions[p].layer < Math.max(...L.positions.map(q => q.layer)) && C.covered(L, start, p)) cand.push(p);
+    cand.sort((a, b) => L.positions[a].layer - L.positions[b].layer || a - b);
+    const keep = Math.round(cand.length * curtainShare);
+    for (let k = 0; k < keep; k++) down[cand[k]] = 1;
+  }
+  return down;
+}
+
+function makeSeals(L, witness, tier, sealScale = 1) {
+  const seals = new Int16Array(L.n);
+  if (!witness) return seals;
+  const count = Math.max(1, Math.min(witness.length - 2, Math.round((2 + tier) * sealScale)));
+  const picks = [];
+  for (let k = Math.floor(witness.length * 0.35); k < witness.length; k++) picks.push(k);
+  const chosen = picks.filter((_, i) => i % Math.max(1, Math.floor(picks.length / count)) === 0).slice(0, count);
+  for (const k of chosen) { const [a, b] = witness[k]; const need = Math.max(1, Math.floor(k * 0.6)); seals[a] = need; seals[b] = need; }
+  return seals;
+}
+const sealed = (p) => S.seals && S.seals[p] > S.clearedPairs;
+
+// Leaving an unfinished Unlimited board ends the streak.
+function abandonCheck() {
+  if (isEndless() && S.L && !S.over && S.touched && run.streak > 0) { run.streak = 0; saveRun(); }
+}
+
+// ---------- timer: waits for Start, can be paused, and can be switched off ----------
+let timerOn = store.get("heirloom.timer", true) !== false;
+function stopClock() {
+  if (S.running) S.elapsed += performance.now() - S.started;
+  S.running = false;
+}
+function resumeClock() {
+  if (!timerOn || !S.clockStarted || S.running || S.over) return;
+  S.started = performance.now(); S.running = true;
+}
+function toggleClock() {
+  if (!timerOn || S.over) return;
+  if (S.running) stopClock();
+  else { S.clockStarted = true; S.started = performance.now(); S.running = true; }
+  renderClockControls();
+}
+function clockLabel() {
+  if (S.running) return "Pause";
+  return S.clockStarted ? "Resume" : "Start";
+}
+function renderClockControls() {
+  const t = S.elapsed + (S.running ? performance.now() - S.started : 0);
+  $("timeOut").textContent = fmt(t);
+  $("smTime").textContent = fmt(t);
+  for (const id of ["startBtn", "smStart"]) { $(id).textContent = clockLabel(); $(id).disabled = S.over; }
+  $("timeStat").hidden = !timerOn;
+  $("smTimeGroup").hidden = !timerOn;
+  for (const id of ["timerBtn", "smTimer"]) { $(id).textContent = timerOn ? "Timer: On" : "Timer: Off"; $(id).setAttribute("aria-pressed", String(timerOn)); }
+}
+function setTimerOn(on) {
+  timerOn = on; store.set("heirloom.timer", on);
+  if (!on) stopClock();
+  renderClockControls();
+}
+
+function newBoard(tierOverride) {
+  noteAbandon(true);
+  abandonCheck();
+  clearTimeout(S.nextTimer); S.nextTimer = 0;
+  clearTimeout(S.hintTimer); S.hintTimer = 0;
+  clearMismatch();
+  endPeek();
+  S.selected = -1;
+  const p = player(S.mode);
+  const skillTier = tierOverride ?? p.tier;
+  const tier = chosenLayout(skillTier);
+  const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+  const t0 = performance.now();
+  const lv = levers(); S.levers = lv;
+  const b = isTray() ? G.buildTray(tier, seed, { deepBias: lv.deepBias }) : G.buildClassic(tier, seed, { deepBias: lv.deepBias });
+  const buildMs = performance.now() - t0;
+  let nextUid = (S.nextUid || 1);
+  const initPos = b.L.positions.map(q => ({ ...q, uid: nextUid++ }));
+  S.nextUid = nextUid;
+  S.L = isEndless() ? C.buildLayoutGraph(initPos, tier) : b.L;
+  if (!isEndless()) S.L.positions.forEach((q, i) => { q.uid = initPos[i].uid; });
+  S.face = b.face.slice(); S.m = C.fullMask(S.L); S.tray = [];
+  const xs0 = S.L.positions.map(q => q.x), ys0 = S.L.positions.map(q => q.y);
+  S.topLayer = Math.max(...S.L.positions.map(q => q.layer));
+  S.bounds = {
+    minX: Math.min(...xs0),
+    maxX: Math.max(...xs0) + 2 + (isEndless() ? 1 : 0),
+    minY: Math.min(...ys0),
+    maxY: Math.max(...ys0) + 2 + (isEndless() ? 1 : 0),
+    maxLayer: S.topLayer,
+  };
+  const rawBase0 = S.L.positions.filter(q => q.layer === 0).map(({ x, y }) => ({ x, y }));
+  if (rawBase0.length % 2 === 1) rawBase0.pop();
+  S.baseLayer0 = rawBase0;
+  S.rises = 0;
+  S.board = b; S.tier = tier; S.seed = seed;
+  S.down = makeFaceDown(S.mode, b.L, tier, b.blanks, lv.curtainShare);
+  S.witness = null; S.trayWitness = null;
+  const v0 = performance.now();
+  if (isTray()) { S.face = assignVisualFaces(b.L, S.face, null, seed ^ 0x9e3779b9).face; S.trayWitness = b.witness; S.stats.unique = b.unique; }
+  else {
+    const vf = assignVisualFaces(b.L, S.face, null, seed ^ 0x9e3779b9);
+    S.face = vf.face;
+    if (vf.oneToOne && b.L.n <= 144) { const r = countClassic(b.L, S.face, S.m, 20000); S.stats.unique = r.count === 1; S.witness = classicWitness(b.L, S.face, S.m); }
+    else { S.stats.unique = b.unique && vf.oneToOne; S.stats.solvableWitness = b.unique; S.witness = null; }
+  }
+  S.stats.verifyMs = performance.now() - v0;
+  S.stats.buildMs = buildMs;
+  S.seals = S.mode === "wax" ? makeSeals(b.L, S.witness, tier, lv.sealScale) : null;
+  S.fresh = []; S.arrived = [];
+  S.history = []; S.hints = 0; S.undos = 0; S.rerolls = 0; S.mistakes = 0; S.clearedPairs = 0; S.score = 0; S.lastSuit = null; S.suitChain = 0; S.stallNoted = false;
+  S.selected = -1; endPeek(); S.over = false; S.touched = false;
+  S.elapsed = 0; S.started = performance.now(); S.running = false; S.clockStarted = false; // the clock waits for Start
+  hideBanner();
+  buildTiles();
+  render();
+  dealAnimation();
+}
+
+function snapshot() {
+  S.history.push({ L: S.L, rises: S.rises, m: S.m.slice(), face: S.face.slice(), tray: S.tray.slice(), down: S.down.slice(), clearedPairs: S.clearedPairs, score: S.score, lastSuit: S.lastSuit, suitChain: S.suitChain, witness: S.witness, trayWitness: S.trayWitness, fresh: S.fresh.slice(), runPairs: run.pairs, runStreak: run.streak, runRises: run.rises || 0 });
+  if (S.history.length > 200) S.history.shift();
+}
+
+// ---------- tiles ----------
+let tileEls = [];
+function buildTiles() {
+  table.innerHTML = "";
+  tileEls = [];
+  const order = S.L.positions.map((q, p) => p).sort((a, b) => {
+    const A = S.L.positions[a], B = S.L.positions[b];
+    return A.layer - B.layer || A.y - B.y || A.x - B.x;
+  });
+  for (const p of order) {
+    const el = document.createElement("button");
+    el.type = "button"; el.className = "tile"; el.dataset.p = String(p); el.dataset.uid = String(S.L.positions[p].uid || p);
+    el.innerHTML = '<span class="base"></span><span class="body"></span><span class="back">' + backSVG() + '</span><span class="seal" aria-hidden="true"></span>';
+    el.addEventListener("click", (e) => { e.preventDefault(); onTile(Number(el.dataset.p)); });
+    el.addEventListener("dblclick", (e) => e.preventDefault());
+    table.appendChild(el);
+  }
+  tileEls = S.L.positions.map((_, p) => table.querySelector('.tile[data-p="' + p + '"]'));
+  layout();
+}
+
+function layout() {
+  if (!S.L) return;
+  const pos = S.L.positions;
+  const bnd = S.bounds;
+  const maxLayer = bnd ? bnd.maxLayer : Math.max(...pos.map(q => q.layer));
+  const xs = pos.map(q => q.x), ys = pos.map(q => q.y);
+  const minX = bnd ? bnd.minX : Math.min(...xs);
+  const maxX = bnd ? bnd.maxX : Math.max(...xs) + 2;
+  const minY = bnd ? bnd.minY : Math.min(...ys);
+  const maxY = bnd ? bnd.maxY : Math.max(...ys) + 2;
+  const W = table.clientWidth, H = table.clientHeight;
+  const spanX = (maxX - minX) / 2, spanY = (maxY - minY) / 2;
+  const depthX = 0.1, depthY = 0.16; // side wall thickness, in tile widths
+  const lift = 0.07; // diagonal offset per layer so lower tiles peek out
+  const narrow = W < 480;
+  const padX = narrow ? 4 + maxLayer * 2 : 8 + maxLayer * 3, padY = narrow ? 4 + maxLayer * 2 : 8 + maxLayer * 3;
+  const tw = Math.min((W - padX) / (spanX + depthX + maxLayer * lift + 0.2), ((H - padY) / (spanY + depthY + maxLayer * lift + 0.2)) * 0.76, 104);
+  const th = tw / 0.76;
+  const totalW = (spanX + depthX + maxLayer * lift) * tw, totalH = (spanY + depthY + maxLayer * lift) * th;
+  const offX = (W - totalW) / 2, offY = (H - totalH) / 2 + maxLayer * lift * th;
+  table.style.setProperty("--tw", tw + "px");
+  table.style.setProperty("--th", th + "px");
+  for (let p = 0; p < pos.length; p++) {
+    const q = pos[p];
+    const left = offX + ((q.x - minX) / 2) * tw + q.layer * lift * tw;
+    const top = offY + ((q.y - minY) / 2) * th - q.layer * lift * th;
+    const el = tileEls[p];
+    el.style.left = left + "px"; el.style.top = top + "px";
+    el.style.zIndex = String(q.layer * 1000 + Math.round(q.y * 4) * 2 + Math.round(q.x));
+  }
+}
+window.addEventListener("resize", () => { layout(); });
+
+function isDown(p) {
+  if (!S.down || S.down[p] !== 1) return false;
+  if (!HIDE_MODES.has(S.mode)) return false;
+  if (isTray()) return S.peek !== p;
+  return S.selected !== p && !S.shown.includes(p);
+}
+
+function render() {
+  const L = S.L;
+  for (let p = 0; p < L.n; p++) {
+    const el = tileEls[p];
+    const present = C.has(S.m, p);
+    el.classList.toggle("gone", !present);
+    if (!present) continue;
+    const body = el.querySelector(".body");
+    const f = S.face[p] % FACE_COUNT;
+    if (body.dataset.f !== String(f)) { body.innerHTML = faceSVG(f); body.dataset.f = String(f); }
+    const free = C.isFree(L, S.m, p);
+    el.classList.toggle("down", !!isDown(p));
+    el.classList.toggle("peek", isTray() && S.peek === p);
+    el.classList.toggle("blocked", !free);
+    el.classList.toggle("selected", S.selected === p || S.shown.includes(p));
+    el.classList.toggle("mismatch", S.lock && S.shown.includes(p));
+    el.classList.toggle("sealed", !!sealed(p));
+    el.classList.toggle("fresh-bottom", S.arrived.includes(p));
+    if (sealed(p)) el.querySelector(".seal").textContent = String(S.seals[p] - S.clearedPairs);
+    el.setAttribute("aria-label", (isDown(p) ? "Face-down tile" : faceName(f)) + (free ? "" : ", blocked") + (sealed(p) ? ", sealed" : ""));
+  }
+  $("tierOut").textContent = TIER_NAMES[S.tier] + " · " + S.L.n + (isEndless() ? " tiles" : "");
+  $("tierOut").closest(".hud-item").querySelector(".hud-label").textContent = "Layout";
+  $("leftOut").textContent = String(C.popcount(S.m) / 2 + (isTray() ? S.tray.length / 2 : 0));
+  $("trayStat").hidden = !isTray();
+  if (isTray()) renderTray();
+  $("scoreOut").textContent = S.score.toLocaleString();
+  const chainText = S.suitChain >= 2 && S.lastSuit ? (SUIT_INFO[S.lastSuit].label + " ×" + S.suitChain) : "";
+  $("chainOut").textContent = chainText;
+  $("chainOut").hidden = !chainText;
+  $("undoBtn").disabled = S.history.length === 0 || S.over;
+  syncSideMenu();
+  renderClockControls();
+  renderLab();
+}
+
+function renderTray() {
+  const tray = $("tray");
+  tray.innerHTML = "";
+  for (let i = 0; i < 4; i++) {
+    const s = document.createElement("span");
+    s.className = "slot";
+    if (i < S.tray.length) { s.classList.add("filled"); s.innerHTML = faceSVG(S.face[S.tray[i]] % FACE_COUNT); }
+    tray.appendChild(s);
+  }
+}
+
+// ---------- peek (4-Box only) ----------
+function endPeek() { if (S.peekTimer) clearTimeout(S.peekTimer); S.peekTimer = 0; S.peek = -1; }
+function startPeek(p) {
+  endPeek();
+  S.peek = p;
+  sfx.peek();
+  S.peekTimer = setTimeout(() => { S.peek = -1; S.peekTimer = 0; render(); }, PEEK_MS);
+  render();
+}
+
+// ---------- mismatch reveal (pair modes) ----------
+function clearMismatch() {
+  if (S.mismatchTimer) clearTimeout(S.mismatchTimer);
+  S.mismatchTimer = 0; S.shown = []; S.lock = false;
+}
+
+// ---------- interaction ----------
+function onTile(p) {
+  if (S.over || S.lock || !C.has(S.m, p)) return;
+  if (!C.isFree(S.L, S.m, p)) { sfx.bad(); return; }
+  if (sealed(p)) { sfx.bad(); const left = S.seals[p] - S.clearedPairs; flash("This tile is sealed until " + left + " more pair" + (left === 1 ? " is" : "s are") + " cleared."); return; }
+  S.touched = true;
+  if (isTray()) {
+    if (S.down[p] === 1 && S.peek !== p) {
+      if (S.peek !== -1) endPeek();
+      startPeek(p);
+      return;
+    }
+    if (S.peek !== -1 && S.peek !== p) endPeek();
+    trayTake(p);
+    return;
+  }
+  classicTap(p);
+}
+
+function classicTap(p) {
+  const faceDownBefore = isDown(p);
+  if (S.selected === -1) { S.selected = p; sfx.click(); render(); return; }
+  if (S.selected === p) { S.selected = -1; render(); return; }
+  const a = S.selected;
+  if (S.face[a] === S.face[p]) {
+    snapshot();
+    C.clearBit(S.m, a); C.clearBit(S.m, p);
+    const matchedFace = S.face[a];
+    S.clearedPairs++;
+    S.selected = -1;
+    sfx.match();
+    awardMatch(matchedFace, a, p);
+    if (isEndless()) { run.pairs++; run.streak++; if (run.streak > run.best) run.best = run.streak; saveRun(); if (topLayerEmpty()) raiseBoard(); }
+    render();
+    afterMove();
+  } else if (HIDE_MODES.has(S.mode) && faceDownBefore) {
+    // A face-down tile was just revealed and does not match: show both briefly, then turn them back.
+    S.mistakes++;
+    sfx.bad();
+    S.selected = -1;
+    S.shown = [a, p];
+    S.lock = true;
+    render();
+    S.mismatchTimer = setTimeout(() => { clearMismatch(); render(); }, MISMATCH_MS);
+  } else {
+    // Face-up tiles that do not match: the second tile simply becomes the selected tile.
+    S.selected = p;
+    sfx.click();
+    render();
+  }
+}
+
+function trayTake(p) {
+  const r = trayPick(S.face, S.tray, p);
+  snapshot();
+  endPeek();
+  C.clearBit(S.m, p);
+  S.tray = r.tray;
+  if (r.overflow) {
+    sfx.bad(); render();
+    if (ddaActive() && !S.stallNoted) {
+      S.stallNoted = true;
+      recordBoard(dda, { mode: S.mode, cleared: false, stalled: true, progress: boardProgress(), secPerPair: S.elapsed / 1000 / Math.max(1, S.clearedPairs), hints: S.hints, undos: S.undos, rerolls: S.rerolls });
+      saveDDA(store, dda);
+    }
+    trayFull();
+    return;
+  }
+  if (r.pair) { S.clearedPairs++; sfx.match(); awardMatch(S.face[p], p); } else sfx.click();
+  render();
+  afterMove();
+}
+
+function trayFull() {
+  S.over = true; stopClock();
+  showBanner("<p>The 4-Box is full. You can undo the last tile or reroll the remaining board, which keeps the tiles in the tray and deals the board again with a single solution.</p>", [
+    ["Undo", () => { S.over = false; resumeClock(); undo(); }],
+    ["Reroll", () => { S.over = false; resumeClock(); reroll(); }],
+  ]);
+}
+
+// ---------- Unlimited rising layers ----------
+// Players match free tiles across any visible layer without instant top-slot refills.
+// Only once the highest occupied layer (S.topLayer) is completely empty does the whole board
+// lift up by +1 layer and spawn a fresh half-tile-staggered layer underneath at layer 0.
+function topLayerEmpty() {
+  for (let i = 0; i < S.L.n; i++) {
+    if (C.has(S.m, i) && S.L.positions[i].layer >= S.topLayer) return false;
+  }
+  return true;
+}
+
+function raiseBoard() {
+  // Capture existing DOM elements by uid so surviving tiles glide smoothly up +1 layer.
+  const oldElsByUid = new Map();
+  for (let i = 0; i < S.L.n; i++) {
+    const q = S.L.positions[i];
+    if (C.has(S.m, i) && tileEls[i]) oldElsByUid.set(q.uid, tileEls[i]);
+  }
+  const rng = C.mulberry32((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
+  // Keep all surviving tiles and raise them up until the top layer is occupied (normally +1 layer).
+  let survivors = [];
+  for (let i = 0; i < S.L.n; i++) {
+    if (!C.has(S.m, i)) continue;
+    const q = S.L.positions[i];
+    survivors.push({ x: q.x, y: q.y, layer: q.layer, uid: q.uid, face: S.face[i] });
+  }
+  const maxSurv = survivors.length ? Math.max(...survivors.map(s => s.layer)) : -1;
+  const liftSteps = Math.max(1, S.topLayer - maxSurv);
+  const newBottomIndices = [];
+  let nextUid = S.nextUid || 1;
+  let allPos = [];
+  let allFaces = [];
+
+  for (const s of survivors) {
+    allPos.push({ x: s.x, y: s.y, layer: s.layer + liftSteps, uid: s.uid });
+    allFaces.push(s.face);
+  }
+  // Spawn a fresh staggered layer for each lifted level (0 .. liftSteps - 1).
+  for (let step = 0; step < liftSteps; step++) {
+    S.rises++;
+    run.rises = (run.rises || 0) + 1;
+    const parity = S.rises % 2;
+    const z = liftSteps - 1 - step;
+    const slots = [];
+    for (const b of S.baseLayer0) {
+      const nx = b.x + parity, ny = b.y + parity;
+      if (S.bounds && (nx + 2 > S.bounds.maxX || ny + 2 > S.bounds.maxY)) continue;
+      slots.push({ x: nx, y: ny, layer: z, uid: nextUid++ });
+    }
+    if (slots.length % 2 === 1) slots.pop();
+    for (const sl of slots) {
+      newBottomIndices.push(allPos.length);
+      allPos.push(sl);
+      allFaces.push(-1);
+    }
+  }
+  S.nextUid = nextUid;
+  saveRun();
+
+  const newL = C.buildLayoutGraph(allPos, S.tier);
+  const newM = C.fullMask(newL);
+  const newFace = Int16Array.from(allFaces);
+
+  // Pair up the newly spawned bottom tiles in reverse-peel order so they remain solvable
+  // while favoring faces already on the board for cross-layer matches.
+  const bottomMask = new Uint32Array(newL.words);
+  for (const idx of newBottomIndices) C.setBit(bottomMask, idx);
+  const pairs = C.peelOrder(newL, bottomMask, rng, 0.3) || [];
+  const paired = new Set();
+  for (const [u, v] of pairs) { paired.add(u); paired.add(v); }
+  const leftover = newBottomIndices.filter(idx => !paired.has(idx));
+  C.shuffle(leftover, rng);
+  for (let k = 0; k + 1 < leftover.length; k += 2) pairs.push([leftover[k], leftover[k + 1]]);
+
+  const counts = new Array(FACE_COUNT).fill(0);
+  for (let i = 0; i < newL.n; i++) if (newFace[i] >= 0) counts[newFace[i] % FACE_COUNT]++;
+  const nearSame = (idx, f) => {
+    const a = newL.positions[idx];
+    for (let j = 0; j < newL.n; j++) {
+      if (j === idx || newFace[j] !== f) continue;
+      const b = newL.positions[j];
+      const dx = a.x - b.x, dy = a.y - b.y; if (dx * dx + dy * dy <= 36) return true;
+    }
+    return false;
+  };
+  const pickFace = (u, v) => {
+    let fallback = Math.floor(rng() * FACE_COUNT);
+    for (let k = 0; k < 24; k++) {
+      const f = Math.floor(rng() * FACE_COUNT);
+      if (counts[f] < 8 && !nearSame(u, f) && !nearSame(v, f)) {
+        if (counts[f] > 0 || k >= 12) return f;
+        fallback = f;
+      }
+    }
+    return fallback;
+  };
+  for (const [u, v] of pairs) {
+    const f = pickFace(u, v);
+    newFace[u] = f; newFace[v] = f;
+    counts[f] += 2;
+  }
+
+  // Guarantee at least one legal pair is free on the combined rising board.
+  if (!C.legalPairs(newL, newFace, newM).length) {
+    const free = C.freeList(newL, newM);
+    const freeNew = free.filter(i => newBottomIndices.includes(i));
+    if (freeNew.length >= 2) {
+      newFace[freeNew[1]] = newFace[freeNew[0]];
+    } else if (freeNew.length === 1 && free.length >= 2) {
+      const other = free.find(i => i !== freeNew[0]);
+      newFace[freeNew[0]] = newFace[other];
+    }
+  }
+
+  S.L = newL;
+  S.m = newM;
+  S.face = newFace;
+  S.down = new Uint8Array(newL.n);
+  S.arrived = newBottomIndices.slice();
+
+  // Sync DOM: reuse surviving tile elements so CSS transitions glide them up +1 layer!
+  const keepSet = new Set();
+  const newTileEls = new Array(newL.n);
+  for (let p = 0; p < newL.n; p++) {
+    const q = newL.positions[p];
+    let el = oldElsByUid.get(q.uid);
+    if (el) {
+      el.dataset.p = String(p);
+      el.classList.remove("gone", "selected", "hint", "fresh-bottom", "deal");
+      keepSet.add(el);
+    } else {
+      el = document.createElement("button");
+      el.type = "button"; el.className = "tile fresh-bottom"; el.dataset.p = String(p); el.dataset.uid = String(q.uid);
+      el.innerHTML = '<span class="base"></span><span class="body"></span><span class="back">' + backSVG() + '</span><span class="seal" aria-hidden="true"></span>';
+      el.addEventListener("click", (e) => { e.preventDefault(); onTile(Number(el.dataset.p)); });
+      el.addEventListener("dblclick", (e) => e.preventDefault());
+      table.appendChild(el);
+      keepSet.add(el);
+    }
+    newTileEls[p] = el;
+  }
+  for (const child of Array.from(table.children)) {
+    if (!keepSet.has(child)) child.remove();
+  }
+  tileEls = newTileEls;
+
+  // Trigger smooth rise animation on surviving tiles
+  clearTimeout(S.riseTimer);
+  if (!reduceMotion.matches) table.classList.add("rising");
+  layout();
+  sfx.rise();
+  awardBonus(250, "Layer Up");
+  S.riseTimer = setTimeout(() => {
+    table.classList.remove("rising");
+    S.arrived = [];
+    for (const el of tileEls) el.classList.remove("fresh-bottom");
+  }, 460);
+}
+
+function afterMove() {
+  if (isTray()) {
+    if (C.popcount(S.m) === 0 && S.tray.length === 0) return finish();
+    return;
+  }
+  if (C.popcount(S.m) === 0) return finish();
+  const lp = C.legalPairs(S.L, S.face, S.m).filter(([a, b]) => !sealed(a) && !sealed(b));
+  if (!lp.length) {
+    stopClock();
+    if (ddaActive() && !S.stallNoted) {
+      S.stallNoted = true;
+      recordBoard(dda, { mode: S.mode, cleared: false, stalled: true, progress: boardProgress(), secPerPair: S.elapsed / 1000 / Math.max(1, S.clearedPairs), hints: S.hints, undos: S.undos, rerolls: S.rerolls });
+      saveDDA(store, dda);
+    }
+    if (isEndless()) {
+      if (run.streak > run.best) run.best = run.streak;
+      const done = run.streak; run.streak = 0; saveRun();
+      showBanner("<p>No matching pair is free, so this run ends at " + done + " pair" + (done === 1 ? "" : "s") + ". Best run: " + run.best + ". You can undo the last pair, reroll the tiles, or start a new board.</p>", [
+        ["Undo", () => { resumeClock(); undo(); }],
+        ["Reroll", () => { resumeClock(); reroll(); }],
+        ["New board", () => newBoard()],
+      ]);
+      render();
+      return;
+    }
+    showBanner("<p>No matching pair is free. Undo a move, or reroll the remaining tiles into a new deal that is checked to have a single solution.</p>", [
+      ["Undo", () => { resumeClock(); undo(); }],
+      ["Reroll", () => { resumeClock(); reroll(); }],
+    ]);
+  }
+}
+
+function finish() {
+  stopClock(); S.over = true;
+  sfx.win();
+  const p = player(S.mode);
+  const r = { cleared: true, progress: 1, time: S.elapsed / 1000, tiles: S.L.n, mistakes: S.mistakes, hints: S.hints, undos: S.undos, rerolls: S.rerolls };
+  const x = scoreBoard(r, S.tier, isTray() ? "tray" : "classic");
+  const before = p.tier;
+  if (ddaActive()) {
+    recordBoard(dda, { mode: S.mode, cleared: true, secPerPair: S.elapsed / 1000 / Math.max(1, S.L.n / 2), hints: S.hints, undos: S.undos, rerolls: S.rerolls });
+    saveDDA(store, dda);
+  }
+  const lvNow = ddaActive() && layoutChoice === "auto" ? ddaLevers(dda, S.mode) : { promoteShift: 0, demoteShift: 0 };
+  const shift = { promote: lvNow.promoteShift, demote: lvNow.demoteShift };
+  if (isTray()) updateTrayPlayer(p, x, shift); else updatePlayer(p, x, true, shift);
+  S.stats.lastScore = x;
+  savePlayer(S.mode);
+  const change = p.tier > before ? " Your next board moves up to tier " + p.tier + ", " + TIER_NAMES[p.tier] + "." : p.tier < before ? " Your next board steps back to tier " + p.tier + ", " + TIER_NAMES[p.tier] + "." : "";
+  const clearBonus = 500 + (S.rerolls === 0 ? 200 : 0) + (S.undos === 0 ? 100 : 0);
+  awardBonus(clearBonus, "Board Clear");
+  const bestStr = highScores[S.mode] ? (" (best " + highScores[S.mode].toLocaleString() + ")") : "";
+  if (isEndless()) {
+    run.boards++; run.pairs += S.L.n / 2; if (run.streak > run.best) run.best = run.streak;
+    saveRun();
+    showBanner("<p>Board cleared in " + fmt(S.elapsed) + ". Score " + S.score.toLocaleString() + bestStr + "." + change + " The next board arrives in a moment.</p>", [["Next board now", () => newBoard()]]);
+    S.nextTimer = setTimeout(() => { S.nextTimer = 0; newBoard(); }, NEXT_BOARD_MS);
+  } else {
+    showBanner("<p>Board cleared in " + fmt(S.elapsed) + ". Score " + S.score.toLocaleString() + bestStr + "." + change + "</p>", [["Next board", () => newBoard()]]);
+  }
+  render();
+}
+
+// ---------- controls ----------
+function undo() {
+  clearMismatch();
+  const h = S.history.pop();
+  if (!h) return;
+  const layoutChanged = h.L && h.L !== S.L;
+  if (h.L) S.L = h.L;
+  if (h.rises !== undefined) S.rises = h.rises;
+  S.m = h.m; S.face = h.face; S.tray = h.tray; S.down = h.down; S.clearedPairs = h.clearedPairs; if (h.score !== undefined) { S.score = h.score; S.lastSuit = h.lastSuit; S.suitChain = h.suitChain; } S.witness = h.witness; S.trayWitness = h.trayWitness;
+  S.fresh = h.fresh ? h.fresh.slice() : []; S.arrived = [];
+  if (isEndless() && h.runPairs !== undefined) { run.pairs = h.runPairs; run.streak = h.runStreak; if (h.runRises !== undefined) run.rises = h.runRises; saveRun(); }
+  if (layoutChanged) buildTiles();
+  S.selected = -1; endPeek(); S.undos++; S.over = false; resumeClock();
+  hideBanner();
+  render();
+}
+
+function hint() {
+  S.hints++;
+  clearMismatch();
+  for (const el of tileEls) el.classList.remove("hint");
+  let ids = [];
+  if (isTray()) {
+    const w = S.trayWitness || [];
+    const next = w.find(t => C.has(S.m, t) && C.isFree(S.L, S.m, t) && !trayPick(S.face, S.tray, t).overflow);
+    if (next !== undefined) ids = [next];
+    else {
+      const t = C.freeList(S.L, S.m).find(t => S.tray.some(u => S.face[u] === S.face[t]));
+      if (t !== undefined) ids = [t];
+    }
+  } else {
+    const lp = C.legalPairs(S.L, S.face, S.m).filter(([a, b]) => !sealed(a) && !sealed(b));
+    for (const [a, b] of lp) {
+      C.clearBit(S.m, a); C.clearBit(S.m, b);
+      const r = countClassic(S.L, S.face, S.m, 6000);
+      C.setBit(S.m, a); C.setBit(S.m, b);
+      if (r.count >= 1) { ids = [a, b]; break; }
+    }
+    if (!ids.length && lp.length) ids = lp[0];
+  }
+  const hinted = ids.filter(p => S.down[p] === 1);
+  if (isTray()) { if (hinted.length) { S.peek = hinted[0]; } }
+  else { S.shown = hinted.slice(); }
+  render();
+  for (const p of ids) tileEls[p].classList.add("hint");
+  clearTimeout(S.hintTimer);
+  S.hintTimer = setTimeout(() => {
+    S.hintTimer = 0;
+    for (const el of tileEls) el.classList.remove("hint");
+    if (isTray() && S.peek !== -1 && !S.peekTimer) { S.peek = -1; render(); }
+    if (!isTray() && S.shown.length && !S.lock) { S.shown = []; render(); }
+  }, 2200);
+}
+
+function reroll() {
+  clearMismatch();
+  const t0 = performance.now();
+  const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+  snapshot();
+  let ok = false;
+  if (isTray()) {
+    const r = G.rerollTray(S.L, S.m, S.tray, S.face, seed);
+    if (r.face && r.unique) {
+      const d = buildTrayDeal(S.L, S.m, S.tray, S.face, seed);
+      S.face = Int16Array.from(r.face, v => (v < 0 ? v : v % FACE_COUNT)); S.trayWitness = d.witness; ok = true;
+    }
+  } else {
+    const big = C.popcount(S.m) > 80;
+    const r = rerollClassic(S.L, S.m, S.face, seed);
+    if (r.unique || (big && r.solvable)) {
+      let f = r.face;
+      if (Math.max(...f) >= FACE_COUNT) { const vf = assignVisualFaces(S.L, f, S.m, seed ^ 0x9e3779b9); f = vf.face; }
+      else f = Int16Array.from(f, v => (v < 0 ? v : v % FACE_COUNT));
+      if (isEndless()) {
+        // keep any freshly arrived faces within the drawn set
+        f = Int16Array.from(f, v => (v < 0 ? v : v % FACE_COUNT));
+      }
+      S.face = f;
+      if (S.L.n > 80) { S.witness = null; if (S.mode === "wax") S.seals = makeSeals(S.L, null, S.tier); ok = true; }
+      else { S.witness = classicWitness(S.L, S.face, S.m); if (S.mode === "wax") S.seals = makeSeals(S.L, S.witness, S.tier); ok = countClassic(S.L, S.face, S.m, 30000).count >= 1; }
+      if (isEndless() && ok && !C.legalPairs(S.L, S.face, S.m).length) ok = false;
+    }
+  }
+  S.stats.rerollMs = performance.now() - t0;
+  if (ok) { S.stats.rerollOk++; S.rerolls++; S.over = false; resumeClock(); } else { S.stats.rerollFail++; S.history.pop(); }
+  S.selected = -1; endPeek();
+  hideBanner();
+  render();
+}
+
+// ---------- opening deal animation ----------
+const reduceMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+function dealAnimation() {
+  clearTimeout(S.dealTimer); S.dealTimer = 0;
+  for (const el of tileEls) { el.classList.remove("deal"); el.style.removeProperty("--dx"); el.style.removeProperty("--dy"); el.style.removeProperty("--delay"); }
+  if (reduceMotion.matches || !S.L) return;
+  const W = table.clientWidth;
+  const deckX = W / 2, deckY = -10;
+  const order = S.L.positions.map((q, i) => i).sort((a, b) => {
+    const A = S.L.positions[a], B = S.L.positions[b];
+    return A.layer - B.layer || A.y - B.y || A.x - B.x;
+  });
+  const total = 820, dur = 300;
+  const step = order.length > 1 ? (total - dur) / (order.length - 1) : 0;
+  order.forEach((p, k) => {
+    const el = tileEls[p];
+    const cx = el.offsetLeft + el.offsetWidth / 2, cy = el.offsetTop + el.offsetHeight / 2;
+    el.style.setProperty("--dx", (deckX - cx).toFixed(1) + "px");
+    el.style.setProperty("--dy", (deckY - cy).toFixed(1) + "px");
+    el.style.setProperty("--delay", Math.round(k * step) + "ms");
+    el.classList.add("deal");
+  });
+  S.deals++;
+  for (let t = 0; t < total; t += 70) setTimeout(() => tone(420 + Math.random() * 160, 0.035, "triangle", 0.018), t);
+  S.dealTimer = setTimeout(() => {
+    S.dealTimer = 0;
+    for (const el of tileEls) { el.classList.remove("deal"); el.style.removeProperty("--dx"); el.style.removeProperty("--dy"); el.style.removeProperty("--delay"); }
+  }, total + 80);
+}
+
+// ---------- banner ----------
+function showBanner(html, buttons) {
+  const b = $("banner");
+  b.innerHTML = html;
+  for (const [label, fn] of buttons) { const btn = document.createElement("button"); btn.type = "button"; btn.textContent = label; btn.addEventListener("click", fn); b.appendChild(btn); }
+  b.hidden = false;
+}
+function hideBanner() { $("banner").hidden = true; $("banner").innerHTML = ""; }
+let flashTimer = 0;
+function flash(msg) {
+  const note = $("modeNote");
+  const prev = MODES[S.mode].note;
+  note.textContent = msg;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { note.textContent = prev; }, 1800);
+}
+
+// ---------- lab ----------
+function fmt(ms) { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function renderLab() {
+  const p = player(S.mode);
+  const up = isTray() ? "0.66 skill and 0.62 average" : "0.80 skill and 0.80 average";
+  const rows = [
+    ["Mode", MODES[S.mode].label],
+    ["Layout", TIER_NAMES[S.tier] + " · " + S.L.n + " tiles · " + (layoutChoice === "auto" ? "auto" : "picked")],
+    ["Skill rating", p.skill.toFixed(3)],
+    ["Last board score", S.stats.lastScore === null ? "none yet" : S.stats.lastScore.toFixed(3)],
+    ["Boards finished in mode", String(p.boards)],
+    ["Promotion rule", up],
+    ["Demotion rule", isTray() ? "0.34 or lower" : "0.38 or lower"],
+    ["Board seed", String(S.seed)],
+    ["Build time", S.stats.buildMs.toFixed(2) + " ms"],
+    ["Single-solution check", (S.stats.unique ? "one solution" : "not confirmed") + ", " + S.stats.verifyMs.toFixed(2) + " ms"],
+    ["Last reroll", S.stats.rerollMs ? S.stats.rerollMs.toFixed(2) + " ms" : "none"],
+    ["Rerolls verified / failed", S.stats.rerollOk + " / " + S.stats.rerollFail],
+    ["Face-down tiles", String(S.down ? S.down.reduce((a, b) => a + b, 0) : 0)],
+    ["Hints / undos / rerolls this board", S.hints + " / " + S.undos + " / " + S.rerolls],
+  ];
+  rows.push(["Score / suit chain / best", S.score.toLocaleString() + " / " + (S.lastSuit ? SUIT_INFO[S.lastSuit].label + " ×" + S.suitChain : "none") + " / " + (highScores[S.mode] || 0).toLocaleString()]);
+  const lv = S.levers || levers();
+  rows.push(["DDA pressure", dda.pressure.toFixed(2) + " (0 = gentle, 1 = tight)" + (dda.relief > 0 ? ", relief for " + dda.relief + " more board" + (dda.relief === 1 ? "" : "s") : "")]);
+  rows.push(["DDA telemetry", telemetrySummary(dda)]);
+  rows.push(["DDA mode bias", ddaActive()
+    ? MODES[S.mode].label + ": peel depth bias " + lv.deepBias.toFixed(2) + (S.mode === "curtain" ? ", face-down share " + Math.round(lv.curtainShare * 100) + "%" : "") + (S.mode === "wax" ? ", seal scale " + lv.sealScale.toFixed(2) : "") + ", Auto tier shift " + (layoutChoice === "auto" ? (lv.promoteShift >= 0 ? "+" : "") + lv.promoteShift.toFixed(3) : "off (Position picked)")
+    : "Unlimited keeps its own streak rules; DDA steers the other five modes"]);
+  $("labGrid").innerHTML = rows.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>").join("");
+}
+
+setInterval(() => { if (timerOn) renderClockControls(); }, 250);
+
+// ---------- wiring ----------
+function setMode(mode) {
+  if (mode !== S.mode) { noteAbandon(true); abandonCheck(); S.touched = false; }
+  S.mode = mode; store.set("heirloom.mode", mode);
+  for (const b of $("modes").children) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  for (const b of $("smModes").children) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  $("modeNote").textContent = MODES[mode].note;
+  newBoard();
+}
+for (const [key, m] of Object.entries(MODES)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = m.label; b.dataset.mode = key;
+  b.addEventListener("click", () => setMode(key));
+  $("modes").appendChild(b);
+}
+$("undoBtn").addEventListener("click", undo);
+$("hintBtn").addEventListener("click", hint);
+$("rerollBtn").addEventListener("click", reroll);
+$("newBtn").addEventListener("click", () => newBoard());
+{
+  const sel = $("layoutSel");
+  const opts = [["auto", "Auto (skill tier)"], ...Object.entries(TIER_NAMES).map(([k, v]) => [k, v + (k === "7" ? " · 256" : "")])];
+  for (const [v, label] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = label; sel.appendChild(o); }
+  sel.value = layoutChoice;
+  sel.addEventListener("change", () => { layoutChoice = sel.value; store.set("heirloom.layout", layoutChoice); newBoard(); });
+}
+function renderSound() { for (const id of ["soundBtn", "smSound"]) { $(id).textContent = soundOn ? "Sound on" : "Sound off"; $(id).setAttribute("aria-pressed", String(!soundOn)); } }
+$("soundBtn").addEventListener("click", () => { soundOn = !soundOn; store.set("heirloom.sound", soundOn); renderSound(); });
+renderSound();
+
+// expose a small testing hook
+// ---------- side menu and fullscreen ----------
+function syncSideMenu() {
+  if (!S.L) return;
+  $("smTier").textContent = $("tierOut").textContent;
+  $("smLeft").textContent = $("leftOut").textContent;
+  $("smScore").textContent = $("scoreOut").textContent;
+  $("smChain").textContent = $("chainOut").textContent;
+  $("smChain").hidden = $("chainOut").hidden;
+  $("smTrayStat").hidden = !isTray();
+  if (isTray()) $("smTray").innerHTML = $("tray").innerHTML;
+  $("smUndo").disabled = $("undoBtn").disabled;
+  $("smLayout").value = layoutChoice;
+}
+for (const [key, m] of Object.entries(MODES)) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = m.label; b.dataset.mode = key;
+  b.addEventListener("click", () => { setMode(key); closeAutoMenu(); });
+  $("smModes").appendChild(b);
+  b.setAttribute("aria-pressed", String(S.mode === key));
+}
+{
+  const sel = $("smLayout");
+  for (const o of $("layoutSel").options) sel.appendChild(o.cloneNode(true));
+  sel.value = layoutChoice;
+  sel.addEventListener("change", () => { layoutChoice = sel.value; store.set("heirloom.layout", layoutChoice); $("layoutSel").value = layoutChoice; newBoard(); closeAutoMenu(); });
+  $("layoutSel").addEventListener("change", () => { sel.value = layoutChoice; });
+}
+let menuPin = store.get("heirloom.menu", "pin") === "auto" ? "auto" : "pin";
+function applyMenuMode() {
+  document.body.classList.toggle("menu-pinned", menuPin === "pin");
+  document.body.classList.toggle("menu-auto", menuPin === "auto");
+  if (menuPin === "pin") document.body.classList.remove("menu-open");
+  $("smPin").value = menuPin;
+  updateMenuTab();
+  requestAnimationFrame(() => layout());
+}
+function updateMenuTab() {
+  const fs = document.body.classList.contains("fullscreen-mode");
+  $("menuTab").hidden = !(fs && menuPin === "auto");
+}
+function closeAutoMenu() { if (menuPin === "auto") document.body.classList.remove("menu-open"); }
+$("smPin").addEventListener("change", () => { menuPin = $("smPin").value === "auto" ? "auto" : "pin"; store.set("heirloom.menu", menuPin); applyMenuMode(); });
+$("menuTab").addEventListener("click", () => { document.body.classList.toggle("menu-open"); });
+$("smClose").addEventListener("click", () => {
+  if (menuPin === "pin") { menuPin = "auto"; store.set("heirloom.menu", menuPin); applyMenuMode(); }
+  else document.body.classList.remove("menu-open");
+});
+for (const [sm, main] of [["smUndo", "undoBtn"], ["smHint", "hintBtn"], ["smReroll", "rerollBtn"], ["smNew", "newBtn"], ["smSound", "soundBtn"]]) {
+  $(sm).addEventListener("click", () => { $(main).click(); closeAutoMenu(); });
+}
+$("startBtn").addEventListener("click", toggleClock);
+$("smStart").addEventListener("click", toggleClock);
+$("timerBtn").addEventListener("click", () => setTimerOn(!timerOn));
+$("smTimer").addEventListener("click", () => setTimerOn(!timerOn));
+
+let fsActive = false;
+function enterFullscreen() {
+  fsActive = true;
+  document.body.classList.add("fullscreen-mode");
+  $("sideMenu").hidden = false;
+  applyMenuMode();
+  try {
+    const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    if (r && r.catch) r.catch(() => {});
+  } catch {}
+  requestAnimationFrame(() => layout());
+}
+function exitFullscreen() {
+  fsActive = false;
+  document.body.classList.remove("fullscreen-mode", "menu-open");
+  $("sideMenu").hidden = true;
+  updateMenuTab();
+  try { if (document.fullscreenElement && document.exitFullscreen) { const r = document.exitFullscreen(); if (r && r.catch) r.catch(() => {}); } } catch {}
+  requestAnimationFrame(() => layout());
+}
+$("fsBtn").addEventListener("click", enterFullscreen);
+$("smExit").addEventListener("click", exitFullscreen);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && fsActive) exitFullscreen(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && fsActive && !document.fullscreenElement) exitFullscreen(); });
+applyMenuMode();
+renderClockControls();
+
+window.heirloom = { S, dda: () => dda, reroll, newBoard, setMode, raiseBoard, topLayerEmpty, hint, undo, C, countClassic, run: () => run, dealAnimation };
+
+setMode(MODES[S.mode] ? S.mode : "classic");
