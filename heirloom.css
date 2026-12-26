@@ -293,3 +293,29 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 99995; border-radius: inherit;
 }
+
+/* Crisp match pop-out and blocked-tile shake animations */
+.tile.popping {
+  pointer-events: none !important;
+  animation: tilePop 220ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.tile.popping .body {
+  box-shadow: 0 0 0 2px #ffe49c, 0 0 18px rgba(255, 224, 130, 0.65);
+}
+@keyframes tilePop {
+  0%   { opacity: 1; transform: scale(1) translateY(0); }
+  35%  { opacity: 1; transform: scale(1.12) translateY(-5px); }
+  100% { opacity: 0; transform: scale(0.76) translateY(-12px); }
+}
+.tile.shake {
+  animation: tileShake 240ms ease;
+}
+@keyframes tileShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  78% { transform: translateX(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile.popping, .tile.shake { animation: none; }
+}

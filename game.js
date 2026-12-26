@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=fw19";
-import * as G from "./solver/gen.mjs?v=fw19";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=fw19";
-import { rerollClassic } from "./solver/reroll.mjs?v=fw19";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=fw19";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=fw19";
-import { assignVisualFaces } from "./solver/visual.mjs?v=fw19";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=fw19";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=fw19";
+import * as C from "./solver/classic.mjs?v=feel20";
+import * as G from "./solver/gen.mjs?v=feel20";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel20";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel20";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel20";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel20";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel20";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel20";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel20";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -36,7 +36,7 @@ const store = {
 };
 const players = {};
 function player(mode) {
-  if (!players[mode]) players[mode] = Object.assign(newPlayer(), store.get("heirloom.player." + mode, {}));
+  if (!players[mode]) players[mode] = Object.assign(newPlayer(), { tier: 3 }, store.get("heirloom.player." + mode, {}));
   return players[mode];
 }
 function savePlayer(mode) { store.set("heirloom.player." + mode, players[mode]); }
@@ -219,7 +219,7 @@ function abandonCheck() {
 }
 
 // ---------- timer: waits for Start, can be paused, and can be switched off ----------
-let timerOn = store.get("heirloom.timer", true) !== false;
+let timerOn = store.get("heirloom.timer", false) === true;
 function stopClock() {
   if (S.running) S.elapsed += performance.now() - S.started;
   S.running = false;
@@ -394,12 +394,35 @@ function isDown(p) {
   return S.selected !== p && !S.shown.includes(p);
 }
 
+function popTiles(ids) {
+  if (reduceMotion.matches) return;
+  for (const p of ids) {
+    const el = tileEls[p];
+    if (!el) continue;
+    el.classList.remove("selected", "hint", "shake", "gone");
+    el.classList.add("popping");
+    setTimeout(() => {
+      el.classList.remove("popping");
+      if (!C.has(S.m, p)) el.classList.add("gone");
+    }, 220);
+  }
+}
+function shakeTile(p) {
+  const el = tileEls[p];
+  if (!el || reduceMotion.matches) return;
+  el.classList.remove("shake");
+  void el.offsetWidth;
+  el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 250);
+}
+
 function render() {
   const L = S.L;
   for (let p = 0; p < L.n; p++) {
     const el = tileEls[p];
     const present = C.has(S.m, p);
-    el.classList.toggle("gone", !present);
+    if (present) el.classList.remove("popping");
+    el.classList.toggle("gone", !present && !el.classList.contains("popping"));
     if (!present) continue;
     const body = el.querySelector(".body");
     const f = S.face[p] % FACE_COUNT;
@@ -460,8 +483,8 @@ function clearMismatch() {
 // ---------- interaction ----------
 function onTile(p) {
   if (S.over || S.lock || (timerOn && !S.running) || !C.has(S.m, p)) return;
-  if (!C.isFree(S.L, S.m, p)) { sfx.bad(); return; }
-  if (sealed(p)) { sfx.bad(); const left = S.seals[p] - S.clearedPairs; flash("This tile is sealed until " + left + " more pair" + (left === 1 ? " is" : "s are") + " cleared."); return; }
+  if (!C.isFree(S.L, S.m, p)) { sfx.bad(); shakeTile(p); return; }
+  if (sealed(p)) { sfx.bad(); shakeTile(p); const left = S.seals[p] - S.clearedPairs; flash("This tile is sealed until " + left + " more pair" + (left === 1 ? " is" : "s are") + " cleared."); return; }
   S.touched = true;
   if (isTray()) {
     if (S.down[p] === 1 && S.peek !== p) {
@@ -488,6 +511,7 @@ function classicTap(p) {
     S.clearedPairs++;
     S.selected = -1;
     sfx.match();
+    popTiles([a, p]);
     awardMatch(matchedFace, a, p);
     if (isEndless()) { run.pairs++; run.streak++; if (run.streak > run.best) run.best = run.streak; saveRun(); if (topLayerEmpty()) raiseBoard(); }
     render();
@@ -525,7 +549,7 @@ function trayTake(p) {
     trayFull();
     return;
   }
-  if (r.pair) { S.clearedPairs++; sfx.match(); awardMatch(S.face[p], p); } else sfx.click();
+  if (r.pair) { S.clearedPairs++; sfx.match(); popTiles([p]); awardMatch(S.face[p], p); } else sfx.click();
   render();
   afterMove();
 }
