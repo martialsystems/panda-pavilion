@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel27";
-import * as G from "./solver/gen.mjs?v=feel27";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel27";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel27";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel27";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel27";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel27";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel27";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel27";
+import * as C from "./solver/classic.mjs?v=feel28";
+import * as G from "./solver/gen.mjs?v=feel28";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel28";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel28";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel28";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel28";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel28";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel28";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel28";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -381,7 +381,7 @@ function layout() {
   const unitsY = spanY + depthY + maxLayer * lift + 0.14;
 
   // Reserve exact 2x2 full-size tile space for the 4-Box dock (side on desktop/tablet, bottom on portrait mobile)
-  const gapBetween = sideTray ? 24 : 14;
+  const gapBetween = sideTray ? (W >= 1024 ? 86 : 44) : 14;
   const dockChromeW = 32; // padding + 8px grid gap + border
   const dockChromeH = 52; // header + padding + 8px grid gap + border
   const availW = sideTray ? (W - padX * 2 - gapBetween - dockChromeW) : (W - padX * 2);
@@ -400,7 +400,7 @@ function layout() {
   let boardLeft, boardTop;
   if (sideTray) {
     const groupW = totalW + gapBetween + dockW;
-    boardLeft = snap((W - groupW) / 2);
+    boardLeft = snap(Math.max(padX, (W - groupW) / 2 - 14));
     boardTop = snap((H - totalH) / 2);
   } else if (bottomTray) {
     const groupH = totalH + gapBetween + dockH;
@@ -421,8 +421,15 @@ function layout() {
     dock.style.setProperty("--tw", tw + "px");
     dock.style.setProperty("--th", th + "px");
     if (sideTray) {
-      dock.style.left = snap(table.offsetLeft + boardLeft + totalW + gapBetween) + "px";
-      dock.style.top = snap(table.offsetTop + Math.max(8, (H - dockH) / 2)) + "px";
+      // Shift dock ~1 inch further right (clamped inside felt border) and align 2x2 grid midline with middle board row
+      const desiredLeft = boardLeft + totalW + gapBetween + 26;
+      const maxLeft = W - dockW - 22;
+      const dockLeft = snap(table.offsetLeft + Math.min(desiredLeft, maxLeft));
+      const boardMidY = offY + (spanY * th) / 2;
+      const gridMidFromDockTop = 32 + th + 4; // 10px top pad + 14px header + 8px gap + 1 tile + half 8px grid gap
+      const dockTop = snap(table.offsetTop + Math.max(8, Math.min(H - dockH - 8, boardMidY - gridMidFromDockTop)));
+      dock.style.left = dockLeft + "px";
+      dock.style.top = dockTop + "px";
     } else if (bottomTray) {
       dock.style.left = snap(table.offsetLeft + (W - dockW) / 2) + "px";
       dock.style.top = snap(table.offsetTop + boardTop + totalH + gapBetween) + "px";
