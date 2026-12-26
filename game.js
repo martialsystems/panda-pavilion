@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel20";
-import * as G from "./solver/gen.mjs?v=feel20";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel20";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel20";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel20";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel20";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel20";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel20";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel20";
+import * as C from "./solver/classic.mjs?v=feel21";
+import * as G from "./solver/gen.mjs?v=feel21";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel21";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel21";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel21";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel21";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel21";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel21";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel21";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -364,7 +364,8 @@ function layout() {
   const maxX = bnd ? bnd.maxX : Math.max(...xs) + 2;
   const minY = bnd ? bnd.minY : Math.min(...ys);
   const maxY = bnd ? bnd.maxY : Math.max(...ys) + 2;
-  const W = table.clientWidth, H = table.clientHeight;
+  const dockReserve = document.body.classList.contains("fullscreen-mode") && isTray() ? 88 : 0;
+  const W = table.clientWidth, H = Math.max(120, table.clientHeight - dockReserve);
   const spanX = (maxX - minX) / 2, spanY = (maxY - minY) / 2;
   const depthX = 0.1, depthY = 0.16; // side wall thickness, in tile widths
   const lift = 0.07; // diagonal offset per layer so lower tiles peek out
@@ -440,9 +441,17 @@ function render() {
   }
   $("tierOut").textContent = TIER_NAMES[S.tier] + " · " + S.L.n + (isEndless() ? " tiles" : "");
   $("tierOut").closest(".hud-item").querySelector(".hud-label").textContent = "Layout";
-  $("leftOut").textContent = String(C.popcount(S.m) / 2 + (isTray() ? S.tray.length / 2 : 0));
-  $("trayStat").hidden = !isTray();
-  if (isTray()) renderTray();
+  $("leftOut").textContent = String(availableMoves());
+  const trayMode = isTray();
+  const prevTrayActive = document.body.classList.contains("tray-active");
+  document.body.classList.toggle("tray-active", trayMode);
+  $("trayStat").hidden = !trayMode;
+  $("fsTrayDock").hidden = !trayMode;
+  if (trayMode) renderTray();
+  else $("fsTray").innerHTML = "";
+  if (prevTrayActive !== trayMode && document.body.classList.contains("fullscreen-mode")) {
+    requestAnimationFrame(() => layout());
+  }
   $("scoreOut").textContent = S.score.toLocaleString();
   const chainText = S.suitChain >= 2 && S.lastSuit ? (SUIT_INFO[S.lastSuit].label + " ×" + S.suitChain) : "";
   $("chainOut").textContent = chainText;
@@ -451,6 +460,12 @@ function render() {
   syncSideMenu();
   renderClockControls();
   renderLab();
+}
+
+function availableMoves() {
+  if (!S.L) return 0;
+  if (isTray()) return C.freeList(S.L, S.m).filter((t) => !trayPick(S.face, S.tray, t).overflow).length;
+  return C.legalPairs(S.L, S.face, S.m).filter(([a, b]) => !sealed(a) && !sealed(b)).length;
 }
 
 function renderTray() {
@@ -462,6 +477,8 @@ function renderTray() {
     if (i < S.tray.length) { s.classList.add("filled"); s.innerHTML = faceSVG(S.face[S.tray[i]] % FACE_COUNT); }
     tray.appendChild(s);
   }
+  const fsTray = $("fsTray");
+  if (fsTray) fsTray.innerHTML = tray.innerHTML;
 }
 
 // ---------- peek (4-Box only) ----------
