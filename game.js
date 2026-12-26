@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel26";
-import * as G from "./solver/gen.mjs?v=feel26";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel26";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel26";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel26";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel26";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel26";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel26";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel26";
+import * as C from "./solver/classic.mjs?v=feel27";
+import * as G from "./solver/gen.mjs?v=feel27";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel27";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel27";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel27";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel27";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel27";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel27";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel27";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -321,7 +321,7 @@ function newBoard(tierOverride) {
   S.history = []; S.hints = 0; S.undos = 0; S.rerolls = 0; S.mistakes = 0; S.clearedPairs = 0; S.score = 0; S.lastSuit = null; S.suitChain = 0; S.stallNoted = false;
   S.selected = -1; endPeek(); S.over = false; S.touched = false;
   S.elapsed = 0; S.started = performance.now(); S.running = false; S.clockStarted = false; // the clock waits for Start
-  stopFireworks();
+  stopFireworks(); clearTrayVfx();
   hideBanner();
   buildTiles();
   render();
@@ -364,21 +364,71 @@ function layout() {
   const maxX = bnd ? bnd.maxX : Math.max(...xs) + 2;
   const minY = bnd ? bnd.minY : Math.min(...ys);
   const maxY = bnd ? bnd.maxY : Math.max(...ys) + 2;
-  const dockReserve = document.body.classList.contains("fullscreen-mode") && isTray() ? 88 : 0;
-  const W = table.clientWidth, H = Math.max(120, table.clientHeight - dockReserve);
+  const W = table.clientWidth, H = Math.max(120, table.clientHeight);
   const spanX = (maxX - minX) / 2, spanY = (maxY - minY) / 2;
   const depthX = 0.1, depthY = 0.16; // side wall thickness, in tile widths
   const lift = 0.07; // diagonal offset per layer so lower tiles peek out
   const narrow = W < 480;
-  const padX = narrow ? 4 + maxLayer * 2 : 8 + maxLayer * 3, padY = narrow ? 4 + maxLayer * 2 : 8 + maxLayer * 3;
+  const padX = narrow ? 8 + maxLayer * 2 : 16 + maxLayer * 3;
+  const padY = narrow ? 8 + maxLayer * 2 : 16 + maxLayer * 3;
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const snap = (v) => Math.round(v * dpr) / dpr;
-  const tw = snap(Math.min((W - padX) / (spanX + depthX + maxLayer * lift + 0.14), ((H - padY) / (spanY + depthY + maxLayer * lift + 0.14)) * 0.76, 104));
+
+  const trayOn = isTray();
+  const sideTray = trayOn && W >= 620;
+  const bottomTray = trayOn && !sideTray;
+  const unitsX = spanX + depthX + maxLayer * lift + 0.14;
+  const unitsY = spanY + depthY + maxLayer * lift + 0.14;
+
+  // Reserve exact 2x2 full-size tile space for the 4-Box dock (side on desktop/tablet, bottom on portrait mobile)
+  const gapBetween = sideTray ? 24 : 14;
+  const dockChromeW = 32; // padding + 8px grid gap + border
+  const dockChromeH = 52; // header + padding + 8px grid gap + border
+  const availW = sideTray ? (W - padX * 2 - gapBetween - dockChromeW) : (W - padX * 2);
+  const availH = bottomTray ? (H - padY * 2 - gapBetween - dockChromeH) : (H - padY * 2);
+  const effUnitsX = sideTray ? (unitsX + 2.0) : unitsX;
+  const effUnitsY = bottomTray ? (unitsY + 2.0) : Math.max(unitsY, sideTray ? 2.15 : 0);
+
+  const tw = snap(Math.min(availW / effUnitsX, (availH / effUnitsY) * 0.76, 104));
   const th = snap(tw / 0.76);
-  const totalW = (spanX + depthX + maxLayer * lift) * tw, totalH = (spanY + depthY + maxLayer * lift) * th;
-  const offX = snap((W - totalW) / 2 + maxLayer * lift * tw), offY = snap((H - totalH) / 2 + maxLayer * lift * th);
+  const totalW = (spanX + depthX + maxLayer * lift) * tw;
+  const totalH = (spanY + depthY + maxLayer * lift) * th;
+
+  const dockW = 2 * tw + dockChromeW;
+  const dockH = 2 * th + dockChromeH;
+
+  let boardLeft, boardTop;
+  if (sideTray) {
+    const groupW = totalW + gapBetween + dockW;
+    boardLeft = snap((W - groupW) / 2);
+    boardTop = snap((H - totalH) / 2);
+  } else if (bottomTray) {
+    const groupH = totalH + gapBetween + dockH;
+    boardLeft = snap((W - totalW) / 2);
+    boardTop = snap((H - groupH) / 2);
+  } else {
+    boardLeft = snap((W - totalW) / 2);
+    boardTop = snap((H - totalH) / 2);
+  }
+
+  const offX = snap(boardLeft + maxLayer * lift * tw);
+  const offY = snap(boardTop + maxLayer * lift * th);
   table.style.setProperty("--tw", tw + "px");
   table.style.setProperty("--th", th + "px");
+
+  const dock = $("fsTrayDock");
+  if (dock) {
+    dock.style.setProperty("--tw", tw + "px");
+    dock.style.setProperty("--th", th + "px");
+    if (sideTray) {
+      dock.style.left = snap(table.offsetLeft + boardLeft + totalW + gapBetween) + "px";
+      dock.style.top = snap(table.offsetTop + Math.max(8, (H - dockH) / 2)) + "px";
+    } else if (bottomTray) {
+      dock.style.left = snap(table.offsetLeft + (W - dockW) / 2) + "px";
+      dock.style.top = snap(table.offsetTop + boardTop + totalH + gapBetween) + "px";
+    }
+  }
+
   for (let p = 0; p < pos.length; p++) {
     const q = pos[p];
     const left = snap(offX + ((q.x - minX) / 2) * tw - q.layer * lift * tw);
@@ -447,7 +497,7 @@ function render() {
   const trayMode = isTray();
   const prevTrayActive = document.body.classList.contains("tray-active");
   document.body.classList.toggle("tray-active", trayMode);
-  $("trayStat").hidden = !trayMode;
+  $("trayStat").hidden = true;
   $("fsTrayDock").hidden = !trayMode;
   if (trayMode) renderTray();
   else $("fsTray").innerHTML = "";
@@ -552,7 +602,174 @@ function classicTap(p) {
   }
 }
 
+
+const REDUCE_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+let trayVfxAnims = [];
+let trayVfxTimers = [];
+
+function clearTrayVfx() {
+  for (const t of trayVfxTimers) clearTimeout(t);
+  trayVfxTimers = [];
+  for (const a of trayVfxAnims) { try { a.cancel(); } catch {} }
+  trayVfxAnims = [];
+  const layer = $("trayVfx");
+  if (layer) layer.innerHTML = "";
+}
+
+function trackTrayAnim(anim, onDone) {
+  if (!anim) return;
+  trayVfxAnims.push(anim);
+  const done = () => {
+    trayVfxAnims = trayVfxAnims.filter((x) => x !== anim);
+    if (onDone) onDone();
+  };
+  anim.onfinish = done;
+  anim.oncancel = done;
+}
+
+function activeTrayEl() {
+  return $("fsTray");
+}
+
+function makeTrayFlyCard(faceId, rect) {
+  const card = document.createElement("div");
+  card.className = "tray-fly";
+  card.style.width = rect.width + "px";
+  card.style.height = rect.height + "px";
+  card.innerHTML = faceSVG(faceId);
+  return card;
+}
+
+function animateTrayPark(faceId, fromRect, slotIdx) {
+  if (REDUCE_MOTION && REDUCE_MOTION.matches) return;
+  const layer = $("trayVfx");
+  const trayEl = activeTrayEl();
+  const slot = trayEl && trayEl.children[slotIdx];
+  if (!layer || !slot || !fromRect || !fromRect.width) return;
+  const toRect = slot.getBoundingClientRect();
+  if (!toRect.width) return;
+
+  const sx = toRect.width / fromRect.width;
+  const sy = toRect.height / fromRect.height;
+  const dx = (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+  const dy = (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2);
+
+  const img = slot.querySelector("img");
+  if (img) img.style.visibility = "hidden";
+
+  const card = makeTrayFlyCard(faceId, fromRect);
+  card.style.left = fromRect.left + "px";
+  card.style.top = fromRect.top + "px";
+  layer.appendChild(card);
+
+  const anim = card.animate([
+    { transform: "translate3d(0, 0, 0) scale(1) rotate(0deg)", offset: 0 },
+    { transform: `translate3d(${(dx * 0.35).toFixed(1)}px, ${(dy * 0.35 - 18).toFixed(1)}px, 0) scale(${((1 + sx) * 0.55).toFixed(3)}, ${((1 + sy) * 0.55).toFixed(3)}) rotate(-4deg)`, offset: 0.38 },
+    { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)}) rotate(0deg)`, offset: 1 }
+  ], { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" });
+
+  trackTrayAnim(anim, () => {
+    card.remove();
+    if (img) img.style.visibility = "";
+    const settle = slot.animate([
+      { transform: "scale(1.13)" },
+      { transform: "scale(1)" }
+    ], { duration: 130, easing: "ease-out" });
+    trackTrayAnim(settle);
+  });
+}
+
+function animateTrayMatch(faceId, fromRect, slotRect) {
+  if (REDUCE_MOTION && REDUCE_MOTION.matches) return;
+  const layer = $("trayVfx");
+  if (!layer || !fromRect || !slotRect || !fromRect.width || !slotRect.width) return;
+
+  const cx = slotRect.left + slotRect.width / 2;
+  const cy = slotRect.top + slotRect.height / 2;
+  const sx = slotRect.width / fromRect.width;
+  const sy = slotRect.height / fromRect.height;
+  const dx = cx - (fromRect.left + fromRect.width / 2);
+  const dy = cy - (fromRect.top + fromRect.height / 2);
+
+  // 1. Keep the parked tile visibly waiting in its 4-Box slot until impact
+  const parked = makeTrayFlyCard(faceId, slotRect);
+  parked.style.left = slotRect.left + "px";
+  parked.style.top = slotRect.top + "px";
+  layer.appendChild(parked);
+
+  // 2. Swoop the incoming board tile straight down into the parked tile
+  const fly = makeTrayFlyCard(faceId, fromRect);
+  fly.style.left = fromRect.left + "px";
+  fly.style.top = fromRect.top + "px";
+  layer.appendChild(fly);
+
+  const flyDur = 235;
+  const tilt = dx >= 0 ? 7 : -7;
+  const flyAnim = fly.animate([
+    { transform: "translate3d(0, 0, 0) scale(1.06) rotate(0deg)", offset: 0 },
+    { transform: `translate3d(${(dx * 0.35).toFixed(1)}px, ${(dy * 0.35 - 24).toFixed(1)}px, 0) scale(${((1 + sx) * 0.58).toFixed(3)}, ${((1 + sy) * 0.58).toFixed(3)}) rotate(${tilt}deg)`, offset: 0.36 },
+    { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(sx * 1.12).toFixed(3)}, ${(sy * 1.12).toFixed(3)}) rotate(${(-tilt * 0.4).toFixed(1)}deg)`, offset: 1 }
+  ], { duration: flyDur, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" });
+  trackTrayAnim(flyAnim);
+
+  // 3. Impact clash burst right when the incoming tile hits the parked tile
+  const timerId = setTimeout(() => {
+    trayVfxTimers = trayVfxTimers.filter((t) => t !== timerId);
+    parked.classList.add("clash");
+    fly.classList.add("clash");
+
+    const pPop = parked.animate([
+      { transform: "translate3d(0, 0, 0) scale(1.14) rotate(-5deg)", opacity: 1 },
+      { transform: "translate3d(-10px, -14px, 0) scale(1.26) rotate(-12deg)", opacity: 0 }
+    ], { duration: 210, easing: "cubic-bezier(0.2, 0.85, 0.3, 1)", fill: "forwards" });
+    trackTrayAnim(pPop, () => parked.remove());
+
+    const fPop = fly.animate([
+      { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(sx * 1.16).toFixed(3)}, ${(sy * 1.16).toFixed(3)}) rotate(5deg)`, opacity: 1 },
+      { transform: `translate3d(${(dx + 10).toFixed(1)}px, ${(dy - 14).toFixed(1)}px, 0) scale(${(sx * 1.28).toFixed(3)}, ${(sy * 1.28).toFixed(3)}) rotate(12deg)`, opacity: 0 }
+    ], { duration: 210, easing: "cubic-bezier(0.2, 0.85, 0.3, 1)", fill: "forwards" });
+    trackTrayAnim(fPop, () => fly.remove());
+
+    // Golden shockwave ring
+    const ring = document.createElement("div");
+    ring.className = "tray-vfx-ring";
+    ring.style.left = cx + "px";
+    ring.style.top = cy + "px";
+    layer.appendChild(ring);
+    const rAnim = ring.animate([
+      { transform: "scale(0.35)", opacity: 0.95 },
+      { transform: "scale(1.9)", opacity: 0 }
+    ], { duration: 300, easing: "ease-out", fill: "forwards" });
+    trackTrayAnim(rAnim, () => ring.remove());
+
+    // 6-spark radial gold burst
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI * 2 * i) / 6 + 0.3;
+      const dist = 30 + (i % 2) * 10;
+      const sp = document.createElement("div");
+      sp.className = "tray-vfx-spark";
+      sp.style.left = cx + "px";
+      sp.style.top = cy + "px";
+      layer.appendChild(sp);
+      const sAnim = sp.animate([
+        { transform: "translate3d(0, 0, 0) scale(1)", opacity: 1 },
+        { transform: `translate3d(${(Math.cos(ang) * dist).toFixed(1)}px, ${(Math.sin(ang) * dist).toFixed(1)}px, 0) scale(0.25)`, opacity: 0 }
+      ], { duration: 270, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" });
+      trackTrayAnim(sAnim, () => sp.remove());
+    }
+  }, flyDur - 15);
+  trayVfxTimers.push(timerId);
+}
+
 function trayTake(p) {
+  const fromRect = tileEls[p] ? tileEls[p].getBoundingClientRect() : null;
+  const faceId = S.face[p] % FACE_COUNT;
+  const matchIdx = S.tray.findIndex((u) => S.face[u] === S.face[p]);
+  const trayEl = activeTrayEl();
+  const matchSlotRect = matchIdx >= 0 && trayEl && trayEl.children[matchIdx]
+    ? trayEl.children[matchIdx].getBoundingClientRect()
+    : null;
+
   const r = trayPick(S.face, S.tray, p);
   snapshot();
   endPeek();
@@ -568,8 +785,13 @@ function trayTake(p) {
     trayFull();
     return;
   }
-  if (r.pair) { S.clearedPairs++; sfx.match(); popTiles([p]); awardMatch(S.face[p], p); } else sfx.click();
+  if (r.pair) { S.clearedPairs++; sfx.match(); awardMatch(S.face[p], p); } else sfx.click();
   render();
+  if (r.pair && fromRect && matchSlotRect) {
+    animateTrayMatch(faceId, fromRect, matchSlotRect);
+  } else if (!r.pair && fromRect) {
+    animateTrayPark(faceId, fromRect, S.tray.length - 1);
+  }
   afterMove();
 }
 
@@ -782,7 +1004,7 @@ function stopFireworks() {
   if (cv) { const ctx = cv.getContext("2d"); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
 }
 function launchFireworks() {
-  stopFireworks();
+  stopFireworks(); clearTrayVfx();
   if (reduceMotion.matches) return;
   const cv = $("fwCanvas");
   if (!cv) return;
@@ -940,6 +1162,7 @@ function finish() {
 
 // ---------- controls ----------
 function undo() {
+  clearTrayVfx();
   clearMismatch();
   const h = S.history.pop();
   if (!h) return;
@@ -1148,7 +1371,7 @@ function syncSideMenu() {
   $("smScore").textContent = $("scoreOut").textContent;
   $("smChain").textContent = $("chainOut").textContent;
   $("smChain").hidden = $("chainOut").hidden;
-  $("smTrayStat").hidden = !isTray();
+  $("smTrayStat").hidden = true;
   if (isTray()) $("smTray").innerHTML = $("tray").innerHTML;
   $("smUndo").disabled = $("undoBtn").disabled;
   $("smLayout").value = layoutChoice;

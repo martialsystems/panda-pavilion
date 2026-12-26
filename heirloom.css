@@ -330,34 +330,58 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   .tile.popping, .tile.shake { animation: none; }
 }
 
-/* Fullscreen 4-Box dock (always visible on the play table in 4-Box mode) */
+/* Side 2x2 4-Box dock (visible in normal + fullscreen, 1:1 board tile size) */
 .fs-tray-dock { display: none; }
-body.fullscreen-mode .fs-tray-dock:not([hidden]) {
+.fs-tray-dock:not([hidden]) {
   position: absolute;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
   z-index: 30;
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(30, 22, 14, 0.94), rgba(14, 26, 19, 0.96));
-  border: 1px solid rgba(236, 210, 154, 0.45);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(28, 20, 13, 0.92), rgba(13, 25, 18, 0.95));
+  border: 1px solid rgba(236, 210, 154, 0.46);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 205, 0.14), 0 12px 30px rgba(0, 0, 0, 0.48);
 }
-body.fullscreen-mode .fs-tray-dock .k {
+.fs-tray-dock .k {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--text-dim);
   white-space: nowrap;
 }
-body.fullscreen-mode .fs-tray-dock .tray { margin-top: 0; gap: 6px; }
-body.fullscreen-mode .fs-tray-dock .tray .slot { width: 44px; height: 56px; border-radius: 6px; }
-body.fullscreen-mode.tray-active .table-wrap { padding-bottom: 84px; box-sizing: border-box; }
+.fs-tray-dock .tray {
+  margin-top: 0;
+  display: grid;
+  grid-template-columns: repeat(2, var(--tw, 56px));
+  grid-template-rows: repeat(2, var(--th, 74px));
+  gap: 8px;
+}
+.fs-tray-dock .tray .slot {
+  width: var(--tw, 56px);
+  height: var(--th, 74px);
+  border-radius: 7px;
+  background: rgba(7, 16, 11, 0.52);
+  border: 1.5px dashed rgba(236, 210, 154, 0.32);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.fs-tray-dock .tray .slot.filled {
+  background: linear-gradient(165deg, #fffefb 0%, #f5f0e5 100%);
+  border: 1.5px solid #d4cbb8;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42), inset 0 1px 0 #ffffff;
+}
+.fs-tray-dock .tray .slot img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 
 /* High-DPI mobile fullscreen sharpness & non-overlapping Menu pill */
 @media (max-width: 600px) {
@@ -377,4 +401,56 @@ body.fullscreen-mode.tray-active .table-wrap { padding-bottom: 84px; box-sizing:
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
   }
   body.menu-auto.menu-open .menu-tab { right: 232px; }
+}
+
+/* GPU-composited 4-Box tile swoop & match clash VFX (feel27) */
+.tray-vfx {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+  overflow: hidden;
+}
+.tray-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  background: linear-gradient(165deg, #fffefb 0%, #f6f2e8 100%);
+  border: 1.5px solid #d4cbb8;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 0 1.5px rgba(246, 214, 130, 0.65);
+  overflow: hidden;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+.tray-fly.clash {
+  border-color: #f6d682;
+  box-shadow: 0 0 0 2px #f6d682, 0 0 24px rgba(246, 214, 130, 0.92);
+}
+.tray-fly img { width: 100%; height: 100%; display: block; }
+.tray-vfx-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  margin-top: -26px;
+  border-radius: 50%;
+  border: 2.5px solid #f6d682;
+  box-shadow: 0 0 14px rgba(246, 214, 130, 0.85);
+  will-change: transform, opacity;
+}
+.tray-vfx-spark {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: #fff4c2;
+  box-shadow: 0 0 8px rgba(246, 214, 130, 0.95);
+  will-change: transform, opacity;
 }
