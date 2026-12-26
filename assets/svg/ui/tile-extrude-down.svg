@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 143" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="jdR2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#358662"/><stop offset="100%" stop-color="#246448"/></linearGradient>
+    <linearGradient id="jdB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#236146"/><stop offset="100%" stop-color="#15402d"/></linearGradient>
+    <linearGradient id="ivR2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#dfd6c3"/><stop offset="100%" stop-color="#c4b89e"/></linearGradient>
+    <linearGradient id="ivB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c8bca3"/><stop offset="100%" stop-color="#a8997c"/></linearGradient>
+  </defs>
+  <path d="M 97.5 2.5 L 107.5 13.5 Q 109.5 16 109.5 20 L 109.5 134 Q 109.5 142.5 101 142.5 L 19 142.5 Q 15 142.5 12.5 140 L 2.5 129.5 Z" fill="url(#ivB2)"/>
+  <path d="M 97.5 2.5 L 107.5 13.5 Q 109.5 16 109.5 20 L 109.5 134 Q 109.5 139.5 105.5 141 L 96 130.5 L 96 4 Z" fill="url(#ivR2)"/>
+  <path d="M 98.5 3.5 L 104 9.5 Q 105.2 11 105.2 14 L 105.2 130 Q 105.2 137.5 97.5 137.5 L 14.5 137.5 Q 11 137.5 9 135.5 L 3 129.5 Z" fill="url(#jdB2)"/>
+  <path d="M 98 3 L 104 9.5 Q 105.2 11 105.2 14 L 105.2 130 Q 105.2 134.5 102 136 L 96.5 130 L 96.5 4 Z" fill="url(#jdR2)"/>
+  <path d="M 97.5 2.5 L 107.5 13.5 Q 109.5 16 109.5 20 L 109.5 134 Q 109.5 142.5 101 142.5 L 19 142.5 Q 15 142.5 12.5 140 L 2.5 129.5" fill="none" stroke="#102e21" stroke-opacity="0.55" stroke-width="1.2"/>
+</svg>
