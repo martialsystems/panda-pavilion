@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel24";
-import * as G from "./solver/gen.mjs?v=feel24";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel24";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel24";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel24";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel24";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel24";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel24";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel24";
+import * as C from "./solver/classic.mjs?v=feel25";
+import * as G from "./solver/gen.mjs?v=feel25";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel25";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel25";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel25";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel25";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel25";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel25";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel25";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -374,16 +374,16 @@ function layout() {
   const tw = Math.min((W - padX) / (spanX + depthX + maxLayer * lift + 0.2), ((H - padY) / (spanY + depthY + maxLayer * lift + 0.2)) * 0.76, 104);
   const th = tw / 0.76;
   const totalW = (spanX + depthX + maxLayer * lift) * tw, totalH = (spanY + depthY + maxLayer * lift) * th;
-  const offX = (W - totalW) / 2, offY = (H - totalH) / 2 + maxLayer * lift * th;
+  const offX = (W - totalW) / 2 + maxLayer * lift * tw, offY = (H - totalH) / 2 + maxLayer * lift * th;
   table.style.setProperty("--tw", tw + "px");
   table.style.setProperty("--th", th + "px");
   for (let p = 0; p < pos.length; p++) {
     const q = pos[p];
-    const left = offX + ((q.x - minX) / 2) * tw + q.layer * lift * tw;
+    const left = offX + ((q.x - minX) / 2) * tw - q.layer * lift * tw;
     const top = offY + ((q.y - minY) / 2) * th - q.layer * lift * th;
     const el = tileEls[p];
     el.style.left = left + "px"; el.style.top = top + "px";
-    el.style.zIndex = String(q.layer * 1000 + Math.round(q.y * 4) * 2 + Math.round(q.x));
+    el.style.zIndex = String(q.layer * 1000 + Math.round((q.x + q.y) * 4));
   }
 }
 window.addEventListener("resize", () => { layout(); });
