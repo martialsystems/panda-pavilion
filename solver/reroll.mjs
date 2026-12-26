@@ -1,8 +1,8 @@
 // Classic reroll: redeal the remaining faces on the remaining positions so the board has exactly
 // one pairing again. Candidate deals come from reverse peeling; if none is unique, deals are
 // improved by swapping faces between positions (hill climbing on a witness-deviation score).
-import { has, clearBit, setBit, isFree, freeList, popcount, peelOrder, mulberry32, legalPairs } from "./classic.mjs?v=77443d75";
-import { countClassic, classicWitness } from "./solver.mjs?v=77443d75";
+import { has, clearBit, setBit, isFree, freeList, popcount, peelOrder, mulberry32, legalPairs } from "./classic.mjs?v=fw18";
+import { countClassic, classicWitness } from "./solver.mjs?v=fw18";
 
 // number of solution pairs outside the witness pairing found by a bounded DFS (0 means the witness
 // pairing is the only one, unless the search is cut off)

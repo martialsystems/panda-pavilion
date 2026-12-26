@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=gate17";
-import * as G from "./solver/gen.mjs?v=gate17";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=gate17";
-import { rerollClassic } from "./solver/reroll.mjs?v=gate17";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=gate17";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=gate17";
-import { assignVisualFaces } from "./solver/visual.mjs?v=gate17";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=gate17";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=gate17";
+import * as C from "./solver/classic.mjs?v=fw18";
+import * as G from "./solver/gen.mjs?v=fw18";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=fw18";
+import { rerollClassic } from "./solver/reroll.mjs?v=fw18";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=fw18";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=fw18";
+import { assignVisualFaces } from "./solver/visual.mjs?v=fw18";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=fw18";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=fw18";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -302,8 +302,17 @@ function newBoard(tierOverride) {
   else {
     const vf = assignVisualFaces(b.L, S.face, null, seed ^ 0x9e3779b9);
     S.face = vf.face;
-    if (vf.oneToOne && b.L.n <= 144) { const r = countClassic(b.L, S.face, S.m, 20000); S.stats.unique = r.count === 1; S.witness = classicWitness(b.L, S.face, S.m); }
-    else { S.stats.unique = b.unique && vf.oneToOne; S.stats.solvableWitness = b.unique; S.witness = null; }
+    S.stats.solCount = b.solCount;
+    S.stats.maxSol = b.maxSol;
+    S.stats.trapRate = b.trapRate;
+    if (vf.oneToOne && b.L.n <= 108) {
+      S.stats.unique = b.valid;
+      S.witness = b.witness || classicWitness(b.L, S.face, S.m, 3000);
+    } else {
+      S.stats.unique = b.valid && vf.oneToOne;
+      S.stats.solvableWitness = b.valid;
+      S.witness = b.witness || null;
+    }
   }
   S.stats.verifyMs = performance.now() - v0;
   S.stats.buildMs = buildMs;
@@ -312,6 +321,7 @@ function newBoard(tierOverride) {
   S.history = []; S.hints = 0; S.undos = 0; S.rerolls = 0; S.mistakes = 0; S.clearedPairs = 0; S.score = 0; S.lastSuit = null; S.suitChain = 0; S.stallNoted = false;
   S.selected = -1; endPeek(); S.over = false; S.touched = false;
   S.elapsed = 0; S.started = performance.now(); S.running = false; S.clockStarted = false; // the clock waits for Start
+  stopFireworks();
   hideBanner();
   buildTiles();
   render();
@@ -719,9 +729,133 @@ function afterMove() {
   }
 }
 
+// ---------- win fireworks celebration ----------
+let fwRaf = 0, fwTimers = [];
+function stopFireworks() {
+  if (fwRaf) { cancelAnimationFrame(fwRaf); fwRaf = 0; }
+  for (const t of fwTimers) clearTimeout(t);
+  fwTimers = [];
+  const cv = $("fwCanvas");
+  if (cv) { const ctx = cv.getContext("2d"); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
+}
+function launchFireworks() {
+  stopFireworks();
+  if (reduceMotion.matches) return;
+  const cv = $("fwCanvas");
+  if (!cv) return;
+  const rect = cv.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.max(320, Math.round(rect.width));
+  const H = Math.max(240, Math.round(rect.height));
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const PALETTES = [
+    ["#ffe694", "#ffd15c", "#fff6d6"],
+    ["#6ef0b4", "#2fd189", "#d8ffec"],
+    ["#ff7a66", "#ff4f3d", "#ffe0d9"],
+    ["#84d2ff", "#4db2ff", "#dff4ff"],
+    ["#ff9ed2", "#ff6bb8", "#ffe3f2"],
+  ];
+  const rockets = [], sparks = [], flashes = [];
+  const spawnBurst = (x, y, pal) => {
+    flashes.push({ x, y, r: 8, maxR: 54, alpha: 0.75, color: pal[2] });
+    const count = 52 + Math.floor(Math.random() * 18);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
+      const spd = (1.6 + Math.random() * 4.4) * (i % 5 === 0 ? 0.58 : 1);
+      sparks.push({
+        x, y, px: x, py: y,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 1, decay: 0.011 + Math.random() * 0.012,
+        size: 1.8 + Math.random() * 2.2,
+        color: pal[i % pal.length],
+        twinkle: Math.random() * 6.28,
+      });
+    }
+    if (soundOn) {
+      try {
+        const a = audioCtx();
+        const o = a.createOscillator(), g2 = a.createGain();
+        o.type = "triangle";
+        const f0 = 520 + Math.random() * 340;
+        o.frequency.setValueAtTime(f0, a.currentTime);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.45, a.currentTime + 0.12);
+        g2.gain.setValueAtTime(0.055, a.currentTime);
+        g2.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.16);
+        o.connect(g2); g2.connect(a.destination);
+        o.start(); o.stop(a.currentTime + 0.17);
+      } catch {}
+    }
+  };
+  const scheduleRocket = (delay, xFrac, yFrac) => {
+    fwTimers.push(setTimeout(() => {
+      const pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
+      const x = W * xFrac, targetY = H * yFrac;
+      rockets.push({ x, y: H + 10, px: x, py: H + 10, vx: (Math.random() - 0.5) * 1.2, vy: -(9.5 + Math.random() * 2.8), targetY, pal });
+    }, delay));
+  };
+
+  // Immediate opening burst + 9 staggered celebratory rockets
+  spawnBurst(W * 0.32, H * 0.32, PALETTES[0]);
+  spawnBurst(W * 0.68, H * 0.30, PALETTES[1]);
+  const waves = [
+    [180, 0.50, 0.24], [420, 0.22, 0.36], [640, 0.78, 0.34],
+    [980, 0.38, 0.26], [1260, 0.62, 0.28], [1620, 0.26, 0.32],
+    [1940, 0.74, 0.30], [2320, 0.48, 0.22], [2680, 0.56, 0.35],
+  ];
+  for (const [d, xf, yf] of waves) scheduleRocket(d, xf, yf);
+
+  let idleFrames = 0;
+  const tick = () => {
+    ctx.clearRect(0, 0, W, H);
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.px = r.x; r.py = r.y;
+      r.x += r.vx; r.y += r.vy; r.vy += 0.14;
+      ctx.strokeStyle = r.pal[2]; ctx.lineWidth = 2.4; ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.moveTo(r.px, r.py); ctx.lineTo(r.x, r.y); ctx.stroke();
+      if (r.y <= r.targetY || r.vy >= -1.2) {
+        spawnBurst(r.x, r.y, r.pal);
+        rockets.splice(i, 1);
+      }
+    }
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i];
+      f.r += 4.2; f.alpha *= 0.84;
+      const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      grad.addColorStop(0, f.color); grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalAlpha = f.alpha; ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      if (f.alpha < 0.03) flashes.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.px = s.x; s.py = s.y;
+      s.x += s.vx; s.y += s.vy;
+      s.vx *= 0.968; s.vy = s.vy * 0.968 + 0.068;
+      s.life -= s.decay;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      const tw = 0.72 + 0.28 * Math.sin(s.twinkle += 0.38);
+      ctx.globalAlpha = Math.max(0, Math.min(1, s.life * tw));
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(s.px, s.py); ctx.lineTo(s.x, s.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (rockets.length === 0 && sparks.length === 0 && flashes.length === 0) {
+      if (++idleFrames > 180) { fwRaf = 0; return; }
+    } else idleFrames = 0;
+    fwRaf = requestAnimationFrame(tick);
+  };
+  fwRaf = requestAnimationFrame(tick);
+}
+
 function finish() {
   stopClock(); S.over = true;
   sfx.win();
+  launchFireworks();
   const p = player(S.mode);
   const r = { cleared: true, progress: 1, time: S.elapsed / 1000, tiles: S.L.n, mistakes: S.mistakes, hints: S.hints, undos: S.undos, rerolls: S.rerolls };
   const x = scoreBoard(r, S.tier, isTray() ? "tray" : "classic");
