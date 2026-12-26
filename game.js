@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=fw18";
-import * as G from "./solver/gen.mjs?v=fw18";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=fw18";
-import { rerollClassic } from "./solver/reroll.mjs?v=fw18";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=fw18";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=fw18";
-import { assignVisualFaces } from "./solver/visual.mjs?v=fw18";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=fw18";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=fw18";
+import * as C from "./solver/classic.mjs?v=fw19";
+import * as G from "./solver/gen.mjs?v=fw19";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=fw19";
+import { rerollClassic } from "./solver/reroll.mjs?v=fw19";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=fw19";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=fw19";
+import { assignVisualFaces } from "./solver/visual.mjs?v=fw19";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=fw19";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=fw19";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -106,7 +106,7 @@ function awardMatch(face, pA, pB) {
 function awardBonus(pts, tag) {
   S.score += pts;
   saveHighScore(S.mode, S.score);
-  spawnScoreFloat(table.clientWidth / 2, table.clientHeight * 0.44, pts, tag, true);
+  spawnScoreFloat(table.clientWidth / 2, table.clientHeight * 0.22, pts, tag, true);
   pulseScore();
 }
 
@@ -761,17 +761,18 @@ function launchFireworks() {
   ];
   const rockets = [], sparks = [], flashes = [];
   const spawnBurst = (x, y, pal) => {
-    flashes.push({ x, y, r: 8, maxR: 54, alpha: 0.75, color: pal[2] });
-    const count = 52 + Math.floor(Math.random() * 18);
+    flashes.push({ x, y, r: 12, maxR: 78, alpha: 0.92, color: pal[2] });
+    const count = 64 + Math.floor(Math.random() * 20);
     for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
-      const spd = (1.6 + Math.random() * 4.4) * (i % 5 === 0 ? 0.58 : 1);
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.12;
+      const spd = (2.4 + Math.random() * 5.2) * (i % 5 === 0 ? 0.55 : 1);
       sparks.push({
-        x, y, px: x, py: y,
+        x, y, trail: [[x, y]],
         vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-        life: 1, decay: 0.011 + Math.random() * 0.012,
-        size: 1.8 + Math.random() * 2.2,
+        life: 1, decay: 0.009 + Math.random() * 0.009,
+        size: 2.6 + Math.random() * 2.4,
         color: pal[i % pal.length],
+        core: pal[2],
         twinkle: Math.random() * 6.28,
       });
     }
@@ -833,15 +834,25 @@ function launchFireworks() {
     }
     for (let i = sparks.length - 1; i >= 0; i--) {
       const s = sparks[i];
-      s.px = s.x; s.py = s.y;
       s.x += s.vx; s.y += s.vy;
-      s.vx *= 0.968; s.vy = s.vy * 0.968 + 0.068;
+      s.vx *= 0.965; s.vy = s.vy * 0.965 + 0.062;
+      s.trail.push([s.x, s.y]);
+      if (s.trail.length > 7) s.trail.shift();
       s.life -= s.decay;
       if (s.life <= 0) { sparks.splice(i, 1); continue; }
-      const tw = 0.72 + 0.28 * Math.sin(s.twinkle += 0.38);
-      ctx.globalAlpha = Math.max(0, Math.min(1, s.life * tw));
-      ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(s.px, s.py); ctx.lineTo(s.x, s.y); ctx.stroke();
+      const tw = 0.76 + 0.24 * Math.sin(s.twinkle += 0.36);
+      const a = Math.max(0, Math.min(1, s.life * tw));
+      // Outer colored glow trail
+      ctx.globalAlpha = a * 0.85;
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.size; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(s.trail[0][0], s.trail[0][1]);
+      for (let k = 1; k < s.trail.length; k++) ctx.lineTo(s.trail[k][0], s.trail[k][1]);
+      ctx.stroke();
+      // Bright spark head
+      ctx.globalAlpha = a;
+      ctx.fillStyle = s.core;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.size * 0.62, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalAlpha = 1;
     if (rockets.length === 0 && sparks.length === 0 && flashes.length === 0) {
