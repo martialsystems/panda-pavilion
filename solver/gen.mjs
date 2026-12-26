@@ -1,7 +1,7 @@
 // Board generation for both modes, with exact solution-count caps and real dead-end branches.
-import { makeLayout, fullMask, mulberry32, peelOrder, placeBlanks, TIERS, popcount, has } from "./classic.mjs?v=fw18";
-import { countClassic, classicWitness, probeTraps } from "./solver.mjs?v=fw18";
-import { buildTrayDeal, verifyTraySeq, trayFacesPaired } from "./tray.mjs?v=fw18";
+import { makeLayout, fullMask, mulberry32, peelOrder, placeBlanks, TIERS, popcount, has } from "./classic.mjs?v=feel23";
+import { countClassic, classicWitness, probeTraps } from "./solver.mjs?v=feel23";
+import { buildTrayDeal, verifyTraySeq, trayFacesPaired } from "./tray.mjs?v=feel23";
 
 export const MERGE_BUDGET = { nodes: 450, attempts: 120 };
 

@@ -55,14 +55,15 @@ const LAYOUTS = {
     return o; },
   // Tier 6 Classic Shanghai Turtle: 87 + 36 + 16 + 4 + 1 = 144.
   6: () => { const o = [];
-    const rows = [[1, 12], [3, 10], [1, 12], [0, 13], [0, 12], [3, 10], [1, 12], [3, 10]];
+    const rows = [[1, 12], [3, 10], [2, 11], [1, 12], [1, 12], [2, 11], [3, 10], [1, 12]];
     rows.forEach(([a, b], r) => row(0, r, a, b, o));
+    put(0, 0, 3.5, o);
+    put(0, 13, 3.5, o);
     put(0, 14, 3.5, o);
-    o.splice(o.findIndex(q => q.layer === 0 && q.x === 2 && q.y === 0), 1);
-    rect(1, 3, 8, 1, 6, o, 1, 1);
-    rect(2, 4, 7, 2, 5, o);
-    rect(3, 5, 6, 3, 4, o, 1, 1);
-    put(4, 6, 4, o);
+    rect(1, 4, 9, 1, 6, o);
+    rect(2, 5, 8, 2, 5, o);
+    rect(3, 6, 7, 3, 4, o);
+    put(4, 6.5, 3.5, o);
     return o; },
 };
 

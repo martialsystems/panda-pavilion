@@ -1,5 +1,5 @@
 // Exact counters of distinct solutions (up to cap) + fast random-playout trap probe.
-import { popcount, has, clearBit, setBit, freeList, keyOf } from "./classic.mjs?v=fw18";
+import { popcount, has, clearBit, setBit, freeList, keyOf } from "./classic.mjs?v=feel23";
 
 function mixPair(a, b, salt) {
   let h = Math.imul(a + 1 + salt, 0x9e3779b1) ^ Math.imul(b + 1 + 3 * salt, 0x85ebca6b);
