@@ -454,3 +454,25 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   box-shadow: 0 0 8px rgba(246, 214, 130, 0.95);
   will-change: transform, opacity;
 }
+
+/* Stacked tile cast shadows: upper tiles (layer 1+) cast depth onto the tiles directly underneath (feel29) */
+.tile[data-layer]:not([data-layer="0"])::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0 0 2px;
+  border-radius: 9% / 7%;
+  pointer-events: none;
+  z-index: -1;
+  box-shadow:
+    -4px 4px 9px rgba(6, 12, 8, 0.42),
+    6px 8px 14px rgba(5, 10, 7, 0.50),
+    0 2px 5px rgba(5, 10, 7, 0.34);
+}
+.tile[data-layer="2"]::before,
+.tile[data-layer="3"]::before,
+.tile[data-layer="4"]::before {
+  box-shadow:
+    -5px 5px 12px rgba(6, 12, 8, 0.48),
+    8px 11px 18px rgba(5, 10, 7, 0.56),
+    0 3px 6px rgba(5, 10, 7, 0.38);
+}

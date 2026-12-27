@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel28";
-import * as G from "./solver/gen.mjs?v=feel28";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel28";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel28";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel28";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel28";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel28";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel28";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel28";
+import * as C from "./solver/classic.mjs?v=feel29";
+import * as G from "./solver/gen.mjs?v=feel29";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel29";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel29";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel29";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel29";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel29";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel29";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel29";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -344,7 +344,7 @@ function buildTiles() {
   });
   for (const p of order) {
     const el = document.createElement("button");
-    el.type = "button"; el.className = "tile"; el.dataset.p = String(p); el.dataset.uid = String(S.L.positions[p].uid || p);
+    el.type = "button"; el.className = "tile"; el.dataset.p = String(p); el.dataset.uid = String(S.L.positions[p].uid || p); el.dataset.layer = String(S.L.positions[p].layer);
     el.innerHTML = '<span class="base"></span><span class="body"></span><span class="back">' + backSVG() + '</span><span class="seal" aria-hidden="true"></span>';
     el.addEventListener("click", (e) => { e.preventDefault(); onTile(Number(el.dataset.p)); });
     el.addEventListener("dblclick", (e) => e.preventDefault());
@@ -442,7 +442,7 @@ function layout() {
     const top = snap(offY + ((q.y - minY) / 2) * th - q.layer * lift * th);
     const el = tileEls[p];
     el.style.left = left + "px"; el.style.top = top + "px";
-    el.style.zIndex = String(q.layer * 1000 + Math.round((q.x + q.y) * 4));
+    el.dataset.layer = String(q.layer); el.style.zIndex = String(q.layer * 1000 + Math.round((q.x + q.y) * 4));
   }
 }
 window.addEventListener("resize", () => { layout(); });
