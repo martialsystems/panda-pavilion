@@ -305,7 +305,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
 }
 
 /* Crisp match pop-out and blocked-tile shake animations */
-.tile.popping {
+.tile.popping, .tile-cast.popping {
   pointer-events: none !important;
   animation: tilePop 220ms cubic-bezier(.22, 1, .36, 1) forwards;
 }
@@ -317,7 +317,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   35%  { opacity: 1; transform: scale(1.12) translateY(-5px); }
   100% { opacity: 0; transform: scale(0.76) translateY(-12px); }
 }
-.tile.shake {
+.tile.shake, .tile-cast.shake {
   animation: tileShake 240ms ease;
 }
 @keyframes tileShake {
@@ -327,7 +327,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   78% { transform: translateX(-2px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tile.popping, .tile-cast.popping, .tile.shake { animation: none; }
+  .tile.popping, .tile-cast.popping, .tile.shake, .tile-cast.shake { animation: none; }
 }
 
 /* Side 2x2 4-Box dock (visible in normal + fullscreen, 1:1 board tile size) */

@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel35";
-import * as G from "./solver/gen.mjs?v=feel35";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel35";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel35";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel35";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel35";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel35";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel35";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel35";
+import * as C from "./solver/classic.mjs?v=feel36";
+import * as G from "./solver/gen.mjs?v=feel36";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel36";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel36";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel36";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel36";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel36";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel36";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel36";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -498,7 +498,7 @@ function popTiles(ids) {
     const sh = shadowEls[p];
     el.classList.remove("selected", "hint", "shake", "gone");
     el.classList.add("popping");
-    if (sh) { sh.classList.remove("gone"); sh.classList.add("popping"); }
+    if (sh) { sh.classList.remove("shake", "gone"); sh.classList.add("popping"); }
     setTimeout(() => {
       el.classList.remove("popping");
       if (!C.has(S.m, p)) el.classList.add("gone");
@@ -512,10 +512,16 @@ function popTiles(ids) {
 function shakeTile(p) {
   const el = tileEls[p];
   if (!el || reduceMotion.matches) return;
+  const sh = shadowEls[p];
   el.classList.remove("shake");
+  if (sh) sh.classList.remove("shake");
   void el.offsetWidth;
   el.classList.add("shake");
-  setTimeout(() => el.classList.remove("shake"), 250);
+  if (sh) sh.classList.add("shake");
+  setTimeout(() => {
+    el.classList.remove("shake");
+    if (sh) sh.classList.remove("shake");
+  }, 250);
 }
 
 function render() {
