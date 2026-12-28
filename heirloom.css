@@ -455,7 +455,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   will-change: transform, opacity;
 }
 
-/* Crisp hard-line cast shadows (2x outward): elevated tiles cast sharp 0-blur shadows onto lower tiles (feel31) */
+/* Zoom-invariant crisp hard-line cast shadows: offsets scale strictly with --tw / --th (feel32) */
 .tile[data-layer]:not([data-layer="0"])::before {
   content: "";
   position: absolute;
@@ -464,13 +464,13 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   pointer-events: none;
   z-index: -1;
   box-shadow:
-    -4px 4px 0 rgba(6, 12, 8, 0.38),
-    10px 12px 0 rgba(6, 12, 8, 0.44);
+    calc(var(--tw) * -0.072) calc(var(--th) * 0.055) 0 rgba(6, 12, 8, 0.38),
+    calc(var(--tw) * 0.182) calc(var(--th) * 0.165) 0 rgba(6, 12, 8, 0.44);
 }
 .tile[data-layer="2"]::before,
 .tile[data-layer="3"]::before,
 .tile[data-layer="4"]::before {
   box-shadow:
-    -6px 6px 0 rgba(6, 12, 8, 0.42),
-    14px 16px 0 rgba(6, 12, 8, 0.48);
+    calc(var(--tw) * -0.108) calc(var(--th) * 0.082) 0 rgba(6, 12, 8, 0.42),
+    calc(var(--tw) * 0.252) calc(var(--th) * 0.220) 0 rgba(6, 12, 8, 0.48);
 }
