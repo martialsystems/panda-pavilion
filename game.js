@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel36";
-import * as G from "./solver/gen.mjs?v=feel36";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel36";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel36";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel36";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel36";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel36";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel36";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel36";
+import * as C from "./solver/classic.mjs?v=feel37";
+import * as G from "./solver/gen.mjs?v=feel37";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel37";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel37";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel37";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel37";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel37";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel37";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel37";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -1054,19 +1054,31 @@ function afterMove() {
 }
 
 // ---------- win fireworks celebration ----------
-let fwRaf = 0, fwTimers = [];
+let fwRaf = 0, fwTimers = [], fwGen = 0;
 function stopFireworks() {
+  fwGen++;
   if (fwRaf) { cancelAnimationFrame(fwRaf); fwRaf = 0; }
   for (const t of fwTimers) clearTimeout(t);
   fwTimers = [];
   const cv = $("fwCanvas");
-  if (cv) { const ctx = cv.getContext("2d"); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); }
+  if (cv) {
+    const ctx = cv.getContext("2d");
+    if (ctx) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+    }
+    cv.width = 0;
+    cv.height = 0;
+    cv.hidden = true;
+  }
 }
 function launchFireworks() {
   stopFireworks(); clearTrayVfx();
   if (reduceMotion.matches) return;
   const cv = $("fwCanvas");
   if (!cv) return;
+  const gen = fwGen;
+  cv.hidden = false;
   const rect = cv.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const W = Math.max(320, Math.round(rect.width));
@@ -1117,6 +1129,7 @@ function launchFireworks() {
   };
   const scheduleRocket = (delay, xFrac, yFrac) => {
     fwTimers.push(setTimeout(() => {
+      if (gen !== fwGen) return;
       const pal = PALETTES[Math.floor(Math.random() * PALETTES.length)];
       const x = W * xFrac, targetY = H * yFrac;
       rockets.push({ x, y: H + 10, px: x, py: H + 10, vx: (Math.random() - 0.5) * 1.2, vy: -(9.5 + Math.random() * 2.8), targetY, pal });
@@ -1135,6 +1148,7 @@ function launchFireworks() {
 
   let idleFrames = 0;
   const tick = () => {
+    if (gen !== fwGen) return;
     ctx.clearRect(0, 0, W, H);
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
@@ -1180,7 +1194,7 @@ function launchFireworks() {
     }
     ctx.globalAlpha = 1;
     if (rockets.length === 0 && sparks.length === 0 && flashes.length === 0) {
-      if (++idleFrames > 180) { fwRaf = 0; return; }
+      if (++idleFrames > 180) { stopFireworks(); return; }
     } else idleFrames = 0;
     fwRaf = requestAnimationFrame(tick);
   };
