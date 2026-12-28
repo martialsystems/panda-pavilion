@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel32";
-import * as G from "./solver/gen.mjs?v=feel32";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel32";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel32";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel32";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel32";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel32";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel32";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel32";
+import * as C from "./solver/classic.mjs?v=feel33";
+import * as G from "./solver/gen.mjs?v=feel33";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel33";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel33";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel33";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel33";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel33";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel33";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel33";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -335,9 +335,27 @@ function snapshot() {
 
 // ---------- tiles ----------
 let tileEls = [];
+let shadowEls = [];
+let shadowGroups = new Map();
+
+function ensureShadowGroup(layer) {
+  let grp = shadowGroups.get(layer);
+  if (!grp) {
+    grp = document.createElement("div");
+    grp.className = "layer-shadow-group";
+    grp.dataset.shadowLayer = String(layer);
+    grp.style.zIndex = String(layer * 1000 - 1);
+    table.appendChild(grp);
+    shadowGroups.set(layer, grp);
+  }
+  return grp;
+}
+
 function buildTiles() {
   table.innerHTML = "";
   tileEls = [];
+  shadowEls = [];
+  shadowGroups = new Map();
   const order = S.L.positions.map((q, p) => p).sort((a, b) => {
     const A = S.L.positions[a], B = S.L.positions[b];
     return A.layer - B.layer || A.y - B.y || A.x - B.x;
@@ -443,6 +461,24 @@ function layout() {
     const el = tileEls[p];
     el.style.left = left + "px"; el.style.top = top + "px";
     el.dataset.layer = String(q.layer); el.style.zIndex = String(q.layer * 1000 + Math.round((q.x + q.y) * 4));
+    if (q.layer >= 1) {
+      const grp = ensureShadowGroup(q.layer);
+      let sh = shadowEls[p];
+      if (!sh) {
+        sh = document.createElement("div");
+        sh.className = "tile-cast";
+        shadowEls[p] = sh;
+      }
+      if (sh.parentNode !== grp) grp.appendChild(sh);
+      sh.style.left = snap(left - tw * 0.055) + "px";
+      sh.style.top = snap(top + th * 0.045) + "px";
+      sh.style.width = snap(tw * 1.24) + "px";
+      sh.style.height = snap(th * 1.18) + "px";
+      sh.classList.toggle("gone", !C.has(S.m, p));
+    } else if (shadowEls[p]) {
+      shadowEls[p].remove();
+      shadowEls[p] = null;
+    }
   }
 }
 window.addEventListener("resize", () => { layout(); });
@@ -483,6 +519,7 @@ function render() {
     const present = C.has(S.m, p);
     if (present) el.classList.remove("popping");
     el.classList.toggle("gone", !present && !el.classList.contains("popping"));
+    if (shadowEls[p]) shadowEls[p].classList.toggle("gone", !present);
     if (!present) continue;
     const body = el.querySelector(".body");
     const f = S.face[p] % FACE_COUNT;

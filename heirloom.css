@@ -455,22 +455,19 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   will-change: transform, opacity;
 }
 
-/* Zoom-invariant crisp hard-line cast shadows: offsets scale strictly with --tw / --th (feel32) */
-.tile[data-layer]:not([data-layer="0"])::before {
-  content: "";
+/* Merged per-layer cast shadow silhouette: single flat opacity per tier, zero double-shadow overlap, zoom-invariant (feel33) */
+.layer-shadow-group {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+  opacity: 0.38;
+}
+.tile-cast {
+  position: absolute;
+  background: #060c08;
   border-radius: 9% / 7%;
   pointer-events: none;
-  z-index: -1;
-  box-shadow:
-    calc(var(--tw) * -0.072) calc(var(--th) * 0.055) 0 rgba(6, 12, 8, 0.38),
-    calc(var(--tw) * 0.182) calc(var(--th) * 0.165) 0 rgba(6, 12, 8, 0.44);
 }
-.tile[data-layer="2"]::before,
-.tile[data-layer="3"]::before,
-.tile[data-layer="4"]::before {
-  box-shadow:
-    calc(var(--tw) * -0.108) calc(var(--th) * 0.082) 0 rgba(6, 12, 8, 0.42),
-    calc(var(--tw) * 0.252) calc(var(--th) * 0.220) 0 rgba(6, 12, 8, 0.48);
+.tile-cast.gone {
+  display: none;
 }
