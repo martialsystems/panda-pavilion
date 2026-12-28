@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel37";
-import * as G from "./solver/gen.mjs?v=feel37";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel37";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel37";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel37";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel37";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel37";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel37";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel37";
+import * as C from "./solver/classic.mjs?v=feel38";
+import * as G from "./solver/gen.mjs?v=feel38";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel38";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel38";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel38";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel38";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel38";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel38";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel38";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },

@@ -71,7 +71,7 @@ button[disabled] { opacity: 0.45; cursor: default; }
 .tile { position: absolute; width: var(--tw); height: var(--th); padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; overflow: visible; }
 .tile .base { position: absolute; left: 0; top: 0; width: calc(100% + var(--tw) * 0.13); height: calc(100% + var(--th) * 0.106);
   background: url("assets/svg/ui/tile-extrude.svg?v=feel26") 0 0 / 100% 100% no-repeat;
-  pointer-events: none; }
+  clip-path: polygon(0 0, 88% 0, 100% 12%, 100% 100%, 14% 100%, 0 88%); }
 .tile .body { position: absolute; inset: 0; border-radius: 9% / 7%; overflow: hidden;
   background: linear-gradient(165deg, #fffefb 0%, #f6f2e8 100%);
   border: 1px solid #cfc9bc;
