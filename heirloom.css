@@ -130,13 +130,13 @@ button[disabled] { opacity: 0.45; cursor: default; }
 }
 
 /* opening deal: tiles fly from a deck point above the table into place, bottom layer first */
-.tile.deal { animation: deal 300ms cubic-bezier(0.2, 0.8, 0.25, 1) both; animation-delay: var(--delay, 0ms); }
+.tile.deal, .tile-cast.deal { animation: deal 300ms cubic-bezier(0.2, 0.8, 0.25, 1) both; animation-delay: var(--delay, 0ms); }
 @keyframes deal {
   0% { translate: var(--dx, 0) var(--dy, 0); opacity: 0; }
   12% { opacity: 1; }
   100% { translate: 0 0; opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .tile.deal { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tile.deal, .tile-cast.deal { animation: none; } }
 
 /* tighter chrome on desktop so the board gets more height and the tiles can be larger */
 @media (min-width: 601px) {
@@ -155,10 +155,10 @@ button[disabled] { opacity: 0.45; cursor: default; }
 .layout-pick select { font: inherit; font-size: 14px; font-weight: 700; color: var(--text); background: rgba(8, 24, 16, 0.55); border: 1px solid rgba(214, 236, 220, 0.35); border-radius: 8px; padding: 3px 6px; max-width: 190px; }
 .layout-pick select option { color: #14261d; background: #fcfbf7; }
 /* Unlimited: whole-board rising layers + staggered bottom layer reveal */
-.table.rising .tile { transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), top 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+.table.rising .tile, .table.rising .tile-cast { transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), top 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes riseIn { 0% { transform: translateY(calc(var(--th) * 0.22)) scale(0.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .tile.fresh-bottom { animation: riseIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@media (prefers-reduced-motion: reduce) { .table.rising .tile { transition: none; } .tile.fresh-bottom { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .table.rising .tile, .table.rising .tile-cast { transition: none; } .tile.fresh-bottom { animation: none; } }
 @media (max-width: 600px) { .layout-pick select { font-size: 13px; max-width: 150px; } }
 
 /* timer controls */
@@ -327,7 +327,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   78% { transform: translateX(-2px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tile.popping, .tile.shake { animation: none; }
+  .tile.popping, .tile-cast.popping, .tile.shake { animation: none; }
 }
 
 /* Side 2x2 4-Box dock (visible in normal + fullscreen, 1:1 board tile size) */

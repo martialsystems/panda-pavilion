@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel34";
-import * as G from "./solver/gen.mjs?v=feel34";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel34";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel34";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel34";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel34";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel34";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel34";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel34";
+import * as C from "./solver/classic.mjs?v=feel35";
+import * as G from "./solver/gen.mjs?v=feel35";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel35";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel35";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel35";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel35";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel35";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel35";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel35";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -495,11 +495,17 @@ function popTiles(ids) {
   for (const p of ids) {
     const el = tileEls[p];
     if (!el) continue;
+    const sh = shadowEls[p];
     el.classList.remove("selected", "hint", "shake", "gone");
     el.classList.add("popping");
+    if (sh) { sh.classList.remove("gone"); sh.classList.add("popping"); }
     setTimeout(() => {
       el.classList.remove("popping");
       if (!C.has(S.m, p)) el.classList.add("gone");
+      if (sh) {
+        sh.classList.remove("popping");
+        if (!C.has(S.m, p)) sh.classList.add("gone");
+      }
     }, 220);
   }
 }
@@ -519,7 +525,10 @@ function render() {
     const present = C.has(S.m, p);
     if (present) el.classList.remove("popping");
     el.classList.toggle("gone", !present && !el.classList.contains("popping"));
-    if (shadowEls[p]) shadowEls[p].classList.toggle("gone", !present);
+    if (shadowEls[p]) {
+      if (present) shadowEls[p].classList.remove("popping");
+      shadowEls[p].classList.toggle("gone", !present && !el.classList.contains("popping"));
+    }
     if (!present) continue;
     const body = el.querySelector(".body");
     const f = S.face[p] % FACE_COUNT;
@@ -1301,6 +1310,7 @@ const reduceMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-mot
 function dealAnimation() {
   clearTimeout(S.dealTimer); S.dealTimer = 0;
   for (const el of tileEls) { el.classList.remove("deal"); el.style.removeProperty("--dx"); el.style.removeProperty("--dy"); el.style.removeProperty("--delay"); }
+  for (const sh of shadowEls) { if (!sh) continue; sh.classList.remove("deal"); sh.style.removeProperty("--dx"); sh.style.removeProperty("--dy"); sh.style.removeProperty("--delay"); }
   if (reduceMotion.matches || !S.L) return;
   const W = table.clientWidth;
   const deckX = W / 2, deckY = -10;
@@ -1313,16 +1323,27 @@ function dealAnimation() {
   order.forEach((p, k) => {
     const el = tileEls[p];
     const cx = el.offsetLeft + el.offsetWidth / 2, cy = el.offsetTop + el.offsetHeight / 2;
-    el.style.setProperty("--dx", (deckX - cx).toFixed(1) + "px");
-    el.style.setProperty("--dy", (deckY - cy).toFixed(1) + "px");
-    el.style.setProperty("--delay", Math.round(k * step) + "ms");
+    const dxStr = (deckX - cx).toFixed(1) + "px";
+    const dyStr = (deckY - cy).toFixed(1) + "px";
+    const delayStr = Math.round(k * step) + "ms";
+    el.style.setProperty("--dx", dxStr);
+    el.style.setProperty("--dy", dyStr);
+    el.style.setProperty("--delay", delayStr);
     el.classList.add("deal");
+    const sh = shadowEls[p];
+    if (sh) {
+      sh.style.setProperty("--dx", dxStr);
+      sh.style.setProperty("--dy", dyStr);
+      sh.style.setProperty("--delay", delayStr);
+      sh.classList.add("deal");
+    }
   });
   S.deals++;
   for (let t = 0; t < total; t += 70) setTimeout(() => tone(420 + Math.random() * 160, 0.035, "triangle", 0.018), t);
   S.dealTimer = setTimeout(() => {
     S.dealTimer = 0;
     for (const el of tileEls) { el.classList.remove("deal"); el.style.removeProperty("--dx"); el.style.removeProperty("--dy"); el.style.removeProperty("--delay"); }
+  for (const sh of shadowEls) { if (!sh) continue; sh.classList.remove("deal"); sh.style.removeProperty("--dx"); sh.style.removeProperty("--dy"); sh.style.removeProperty("--delay"); }
   }, total + 80);
 }
 
