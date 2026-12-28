@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel38";
-import * as G from "./solver/gen.mjs?v=feel38";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel38";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel38";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel38";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel38";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel38";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel38";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel38";
+import * as C from "./solver/classic.mjs?v=feel39";
+import * as G from "./solver/gen.mjs?v=feel39";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel39";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel39";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel39";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel39";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel39";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel39";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel39";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -856,7 +856,8 @@ function trayTake(p) {
 
 function trayFull() {
   S.over = true; stopClock();
-  showBanner("<p>The 4-Box is full. You can undo the last tile or reroll the remaining board, which keeps the tiles in the tray and deals the board again with a single solution.</p>", [
+  showBanner("<h3>Game Over</h3><p>The 4-Box is full and no more moves are available. Start a new game, undo the last tile, or reroll the remaining board.</p>", [
+    ["New game", () => newBoard()],
     ["Undo", () => { S.over = false; resumeClock(); undo(); }],
     ["Reroll", () => { S.over = false; resumeClock(); reroll(); }],
   ]);
@@ -1024,12 +1025,30 @@ function raiseBoard() {
 function afterMove() {
   if (isTray()) {
     if (C.popcount(S.m) === 0 && S.tray.length === 0) return finish();
+    if (availableMoves() === 0) {
+      S.over = true;
+      stopClock();
+      sfx.bad();
+      if (ddaActive() && !S.stallNoted) {
+        S.stallNoted = true;
+        recordBoard(dda, { mode: S.mode, cleared: false, stalled: true, progress: boardProgress(), secPerPair: S.elapsed / 1000 / Math.max(1, S.clearedPairs), hints: S.hints, undos: S.undos, rerolls: S.rerolls });
+        saveDDA(store, dda);
+      }
+      showBanner("<h3>Game Over</h3><p>No more moves are left in 4-Box. Start a new game, undo a move, or reroll the remaining tiles.</p>", [
+        ["New game", () => newBoard()],
+        ["Undo", () => { S.over = false; resumeClock(); undo(); }],
+        ["Reroll", () => { S.over = false; resumeClock(); reroll(); }],
+      ]);
+      render();
+    }
     return;
   }
   if (C.popcount(S.m) === 0) return finish();
   const lp = C.legalPairs(S.L, S.face, S.m).filter(([a, b]) => !sealed(a) && !sealed(b));
   if (!lp.length) {
+    S.over = true;
     stopClock();
+    sfx.bad();
     if (ddaActive() && !S.stallNoted) {
       S.stallNoted = true;
       recordBoard(dda, { mode: S.mode, cleared: false, stalled: true, progress: boardProgress(), secPerPair: S.elapsed / 1000 / Math.max(1, S.clearedPairs), hints: S.hints, undos: S.undos, rerolls: S.rerolls });
@@ -1038,18 +1057,20 @@ function afterMove() {
     if (isEndless()) {
       if (run.streak > run.best) run.best = run.streak;
       const done = run.streak; run.streak = 0; saveRun();
-      showBanner("<p>No matching pair is free, so this run ends at " + done + " pair" + (done === 1 ? "" : "s") + ". Best run: " + run.best + ". You can undo the last pair, reroll the tiles, or start a new board.</p>", [
-        ["Undo", () => { resumeClock(); undo(); }],
-        ["Reroll", () => { resumeClock(); reroll(); }],
-        ["New board", () => newBoard()],
+      showBanner("<h3>Game Over</h3><p>No more moves. This run ends at " + done + " pair" + (done === 1 ? "" : "s") + " (best: " + run.best + ").</p>", [
+        ["New game", () => newBoard()],
+        ["Undo", () => { S.over = false; resumeClock(); undo(); }],
+        ["Reroll", () => { S.over = false; resumeClock(); reroll(); }],
       ]);
       render();
       return;
     }
-    showBanner("<p>No matching pair is free. Undo a move, or reroll the remaining tiles into a new deal that is checked to have a single solution.</p>", [
-      ["Undo", () => { resumeClock(); undo(); }],
-      ["Reroll", () => { resumeClock(); reroll(); }],
+    showBanner("<h3>Game Over</h3><p>No more matching pairs are free. Start a new game, undo a move, or reroll the remaining tiles.</p>", [
+      ["New game", () => newBoard()],
+      ["Undo", () => { S.over = false; resumeClock(); undo(); }],
+      ["Reroll", () => { S.over = false; resumeClock(); reroll(); }],
     ]);
+    render();
   }
 }
 

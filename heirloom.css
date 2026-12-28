@@ -98,9 +98,10 @@ button[disabled] { opacity: 0.45; cursor: default; }
 @keyframes flip { from { transform: scaleX(0.2); } to { transform: scaleX(1); } }
 .tile.gone { display: none; }
 
-.banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(24, 30, 22, 0.95); border: 1px solid var(--brass); border-radius: 10px; padding: 18px 22px; max-width: 440px; text-align: center; font-family: var(--serif); font-size: 18px; line-height: 1.45; box-shadow: 0 12px 30px rgba(0,0,0,0.55); }
-.banner p { margin: 0 0 12px; }
-.banner button { margin: 0 4px; }
+.banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 90000; background: rgba(24, 30, 22, 0.96); border: 1px solid var(--brass); border-radius: 10px; padding: 20px 24px; max-width: 440px; text-align: center; font-family: var(--serif); font-size: 18px; line-height: 1.45; box-shadow: 0 14px 36px rgba(0,0,0,0.68); }
+.banner h3 { margin: 0 0 8px; font-size: 24px; color: var(--brass-light); letter-spacing: 0.02em; }
+.banner p { margin: 0 0 14px; }
+.banner button { margin: 4px; }
 
 .lab { margin: 10px 12px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); backdrop-filter: blur(6px); }
 .lab summary { cursor: pointer; padding: 8px 12px; color: var(--brass-light); font-size: 14px; }
