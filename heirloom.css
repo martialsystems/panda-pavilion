@@ -461,6 +461,7 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
   inset: 0;
   pointer-events: none;
   opacity: 0.38;
+  filter: blur(calc(var(--tw, 56px) * 0.022));
 }
 .tile-cast {
   position: absolute;
