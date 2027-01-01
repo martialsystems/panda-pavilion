@@ -156,6 +156,7 @@ button[disabled] { opacity: 0.45; cursor: default; }
 .layout-pick select { font: inherit; font-size: 14px; font-weight: 700; color: var(--text); background: rgba(8, 24, 16, 0.55); border: 1px solid rgba(214, 236, 220, 0.35); border-radius: 8px; padding: 3px 6px; max-width: 190px; }
 .layout-pick select option { color: #14261d; background: #fcfbf7; }
 /* Unlimited: whole-board rising layers + staggered bottom layer reveal */
+.table.refit .tile, .table.refit .tile-cast { transition: left 0.44s cubic-bezier(0.22, 1, 0.36, 1), top 0.44s cubic-bezier(0.22, 1, 0.36, 1), width 0.44s cubic-bezier(0.22, 1, 0.36, 1), height 0.44s cubic-bezier(0.22, 1, 0.36, 1); }
 .table.rising .tile, .table.rising .tile-cast { transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), top 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes riseIn { 0% { transform: translateY(calc(var(--th) * 0.22)) scale(0.94); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .tile.fresh-bottom { animation: riseIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }

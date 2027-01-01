@@ -375,7 +375,7 @@ function buildTiles() {
 function layout() {
   if (!S.L) return;
   const pos = S.L.positions;
-  const bnd = S.bounds;
+  const bnd = fitBounds() || S.bounds;
   const maxLayer = bnd ? bnd.maxLayer : Math.max(...pos.map(q => q.layer));
   const xs = pos.map(q => q.x), ys = pos.map(q => q.y);
   const minX = bnd ? bnd.minX : Math.min(...xs);
@@ -483,6 +483,41 @@ function layout() {
 }
 window.addEventListener("resize", () => { layout(); });
 
+// Portrait phones: size the board to the tiles still in play, so tiles grow as the board clears.
+function fitMode() {
+  return !isEndless() && window.innerWidth < 760 && window.innerHeight > window.innerWidth;
+}
+function fitBounds() {
+  if (!fitMode()) return null;
+  const pos = S.L.positions;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, maxLayer = 0, any = false;
+  for (let p = 0; p < pos.length; p++) {
+    if (!C.has(S.m, p)) continue;
+    const q = pos[p]; any = true;
+    if (q.x < minX) minX = q.x; if (q.x + 2 > maxX) maxX = q.x + 2;
+    if (q.y < minY) minY = q.y; if (q.y + 2 > maxY) maxY = q.y + 2;
+    if (q.layer > maxLayer) maxLayer = q.layer;
+  }
+  if (!any) return null;
+  return { minX, maxX, minY, maxY, maxLayer };
+}
+let fitKey = "", fitTimer = 0;
+function refitSoon() {
+  if (!fitMode()) { fitKey = ""; return; }
+  const b = fitBounds();
+  const key = b ? [b.minX, b.maxX, b.minY, b.maxY, b.maxLayer].join(",") : "";
+  if (key === fitKey) return;
+  const first = fitKey === "";
+  fitKey = key;
+  clearTimeout(fitTimer);
+  if (first || reduceMotion.matches) { layout(); return; }
+  fitTimer = setTimeout(() => {
+    table.classList.add("refit");
+    layout();
+    setTimeout(() => table.classList.remove("refit"), 480);
+  }, 240);
+}
+
 function isDown(p) {
   if (!S.down || S.down[p] !== 1) return false;
   if (!HIDE_MODES.has(S.mode)) return false;
@@ -563,6 +598,7 @@ function render() {
   if (prevTrayActive !== trayMode && document.body.classList.contains("fullscreen-mode")) {
     requestAnimationFrame(() => layout());
   }
+  refitSoon();
   $("scoreOut").textContent = S.score.toLocaleString();
   const chainText = S.suitChain >= 2 && S.lastSuit ? (SUIT_INFO[S.lastSuit].label + " ×" + S.suitChain) : "";
   $("chainOut").textContent = chainText;
