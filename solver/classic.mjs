@@ -67,6 +67,37 @@ const LAYOUTS = {
     return o; },
 };
 
+// Portrait formations: same tile counts as the wide tiers, near-square footprint for phones held upright.
+const PORTRAIT = {
+  // Courtyard 36: 5x6 base, 2x3 raised pad straddling the seams.
+  1: () => { const o = []; rect(0, 0, 4, 0, 5, o); rect(1, 1, 2, 1, 3, o, 1, 1); return o; },
+  // Bamboo Bridge 56: 6x7 base, 4x3 deck offset by half a tile, 2-tile ridge.
+  2: () => { const o = []; rect(0, 0, 5, 0, 6, o); rect(1, 1, 4, 2, 4, o, -1, -1); rect(2, 1.5, 2.5, 3, 3, o); return o; },
+  // Twin Pavilions 80: two stepped towers side by side joined by a low bridge.
+  3: () => { const o = [];
+    rect(0, 0, 2, 0, 7, o); rect(0, 4, 6, 0, 7, o); rect(0, 3, 3, 2, 5, o);
+    rect(1, 0, 1, 0, 5, o, 1, 1); rect(1, 4, 5, 0, 5, o, 1, 1);
+    put(2, 1, 3, o); put(2, 1, 4, o); put(2, 5, 3, o); put(2, 5, 4, o);
+    return o; },
+  // Jade Pagoda 104: 8x9 base with trimmed corners, stepped tiers, a ridge of four on top.
+  4: () => { const o = [];
+    rect(0, 1, 6, 0, 0, o); rect(0, 0, 7, 1, 7, o); rect(0, 1, 6, 8, 8, o);
+    rect(1, 1, 6, 1, 4, o, 0, 1); rect(2, 2, 5, 2, 3, o, 0, 1); rect(3, 2, 5, 3, 3, o);
+    return o; },
+  // Dragon Gate 126: solid 8x9 gate, an offset wall across it, two raised gate towers.
+  5: () => { const o = [];
+    rect(0, 0, 7, 0, 8, o);
+    rect(1, 0, 6, 1, 6, o, 1, 1);
+    rect(2, 1, 2, 3, 5, o); rect(2, 5, 6, 3, 5, o);
+    return o; },
+  // Shanghai Turtle 144: squared shell with three-tile flippers, pyramid of four tiers.
+  6: () => { const o = [];
+    rect(0, 0, 8, 0, 8, o);
+    for (const r of [3, 4, 5]) { put(0, -1, r, o); put(0, 9, r, o); }
+    rect(1, 0, 5, 0, 5, o, 3, 3); rect(2, 0, 3, 0, 3, o, 5, 5); rect(3, 0, 1, 0, 1, o, 7, 7); put(4, 4, 4, o);
+    return o; },
+};
+
 function ringCross() {
   const R = rect;
   const o = [];
@@ -124,13 +155,17 @@ export function buildLayoutGraph(rawPositions, tier = 0) {
   return { tier, n, positions, above, left, right, below, words: Math.ceil(n / 32) };
 }
 const layoutCache = new Map();
-export function makeLayout(tier) {
-  if (layoutCache.has(tier)) return layoutCache.get(tier);
+// portrait: near-square formation for phones held upright (same tile count and blanks as the tier).
+export function makeLayout(tier, portrait = false) {
+  const tall = portrait && !!PORTRAIT[tier];
+  const key = tier + (tall ? "p" : "");
+  if (layoutCache.has(key)) return layoutCache.get(key);
   const spec = TIERS[tier];
-  const raw = spec.build();
-  if (raw.length !== spec.tiles) throw new Error("tier " + tier + " has " + raw.length + " tiles");
+  const raw = tall ? PORTRAIT[tier]() : spec.build();
+  if (raw.length !== spec.tiles) throw new Error("tier " + key + " has " + raw.length + " tiles");
   const L = buildLayoutGraph(raw, tier);
-  layoutCache.set(tier, L);
+  L.portrait = tall;
+  layoutCache.set(key, L);
   return L;
 }
 

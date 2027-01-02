@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel39";
-import * as G from "./solver/gen.mjs?v=feel39";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel39";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel39";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel39";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel39";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel39";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel39";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel39";
+import * as C from "./solver/classic.mjs?v=feel41";
+import * as G from "./solver/gen.mjs?v=feel41";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel41";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel41";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel41";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel41";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel41";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel41";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel41";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -273,7 +273,8 @@ function newBoard(tierOverride) {
   const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
   const t0 = performance.now();
   const lv = levers(); S.levers = lv;
-  const b = isTray() ? G.buildTray(tier, seed, { deepBias: lv.deepBias }) : G.buildClassic(tier, seed, { deepBias: lv.deepBias });
+  const portrait = !isEndless() && window.innerWidth < 760 && window.innerHeight > window.innerWidth;
+  const b = isTray() ? G.buildTray(tier, seed, { deepBias: lv.deepBias, portrait }) : G.buildClassic(tier, seed, { deepBias: lv.deepBias, portrait });
   const buildMs = performance.now() - t0;
   let nextUid = (S.nextUid || 1);
   const initPos = b.L.positions.map(q => ({ ...q, uid: nextUid++ }));
@@ -372,8 +373,17 @@ function buildTiles() {
   layout();
 }
 
+// Portrait phones: let the felt run down to the bottom of the screen instead of a fixed box.
+function sizeFelt() {
+  const wrap = table.parentElement;
+  const tall = window.innerWidth < 760 && window.innerHeight > window.innerWidth && !document.body.classList.contains("fullscreen-mode");
+  if (!tall) { wrap.style.minHeight = ""; return; }
+  const top = wrap.getBoundingClientRect().top + window.scrollY;
+  wrap.style.minHeight = Math.max(380, Math.round(window.innerHeight - top - 10)) + "px";
+}
 function layout() {
   if (!S.L) return;
+  sizeFelt();
   const pos = S.L.positions;
   const bnd = fitBounds() || S.bounds;
   const maxLayer = bnd ? bnd.maxLayer : Math.max(...pos.map(q => q.layer));
@@ -393,7 +403,15 @@ function layout() {
   const snap = (v) => Math.round(v * dpr) / dpr;
 
   const trayOn = isTray();
-  const sideTray = trayOn && W >= 620;
+  // Dock the 4-Box beside the board or under it, whichever leaves bigger tiles (always beside on wide screens).
+  const twIf = (side) => {
+    const ux = spanX + depthX + maxLayer * lift + 0.14 + (side ? 2.0 : 0);
+    const uy = spanY + depthY + maxLayer * lift + 0.14 + (side ? 0 : 2.0);
+    const aw = W - padX * 2 - (side ? 44 + 32 : 0);
+    const ah = H - padY * 2 - (side ? 0 : 14 + 52);
+    return Math.min(aw / ux, (ah / Math.max(uy, side ? 2.15 : 0)) * 0.76);
+  };
+  const sideTray = trayOn && (W >= 620 || twIf(true) > twIf(false));
   const bottomTray = trayOn && !sideTray;
   const unitsX = spanX + depthX + maxLayer * lift + 0.14;
   const unitsY = spanY + depthY + maxLayer * lift + 0.14;

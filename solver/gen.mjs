@@ -1,7 +1,7 @@
 // Board generation for both modes, with exact solution-count caps and real dead-end branches.
-import { makeLayout, fullMask, mulberry32, peelOrder, placeBlanks, TIERS, popcount, has } from "./classic.mjs?v=feel23";
-import { countClassic, classicWitness, probeTraps } from "./solver.mjs?v=feel23";
-import { buildTrayDeal, verifyTraySeq, trayFacesPaired } from "./tray.mjs?v=feel23";
+import { makeLayout, fullMask, mulberry32, peelOrder, placeBlanks, TIERS, popcount, has } from "./classic.mjs?v=feel41";
+import { countClassic, classicWitness, probeTraps } from "./solver.mjs?v=feel41";
+import { buildTrayDeal, verifyTraySeq, trayFacesPaired } from "./tray.mjs?v=feel41";
 
 export const MERGE_BUDGET = { nodes: 450, attempts: 120 };
 
@@ -26,7 +26,7 @@ function isCoupled(L, stepA, stepB) {
 // Classic: peeled pairing then targeted quad merges that create real dead-end branches
 // while keeping the exact number of winning solutions within 1..maxSolutionsFor(L.n).
 export function buildClassic(tier, seed, opts = {}) {
-  const L = makeLayout(tier);
+  const L = makeLayout(tier, !!opts.portrait);
   const maxSol = opts.maxSolutions ?? maxSolutionsFor(L.n);
   const t0 = performance.now();
   const candidates = L.n <= 64 ? 5 : L.n <= 144 ? 2 : 1;
@@ -108,7 +108,7 @@ export function buildClassic(tier, seed, opts = {}) {
 }
 
 export function buildTray(tier, seed, opts = {}) {
-  const L = makeLayout(tier);
+  const L = makeLayout(tier, !!opts.portrait);
   const rng = mulberry32(seed ^ 0x5bd1e995);
   const t0 = performance.now();
   const steps = peelOrder(L, fullMask(L), rng, opts.deepBias ?? 0.5);
