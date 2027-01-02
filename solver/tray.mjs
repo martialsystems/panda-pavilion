@@ -10,7 +10,7 @@
 // assigns faces as it goes, clearing the tray first and then parking one tile and immediately
 // taking its partner. That order is the witness, so every deal, including rerolls on any remaining
 // shape, is solvable, and the fixed pairing makes it the only pairing.
-import { popcount, has, clearBit, isFree, freeList, mulberry32, randInt } from "./classic.mjs?v=feel42";
+import { popcount, has, clearBit, isFree, freeList, mulberry32, randInt } from "./classic.mjs?v=feel43";
 
 export function trayPick(face, tray, t) {
   const k = tray.findIndex(u => face[u] === face[t]);

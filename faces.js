@@ -1,6 +1,6 @@
 // Standalone SVG tile asset manifest for Panda Pavilion.
 // Swap any tile graphic by replacing its file in assets/svg/tiles/ without touching code.
-export const ASSET_VERSION = "svg13";
+export const ASSET_VERSION = "svg14";
 export const TILE_SLUGS = [
   "dots-1", "dots-2", "dots-3", "dots-4", "dots-5", "dots-6", "dots-7", "dots-8", "dots-9",
   "bamboo-1", "bamboo-2", "bamboo-3", "bamboo-4", "bamboo-5", "bamboo-6", "bamboo-7", "bamboo-8", "bamboo-9",
