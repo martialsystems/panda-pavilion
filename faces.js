@@ -20,8 +20,11 @@ const NAMES = [
   "Spring", "Summer", "Autumn", "Winter",
 ];
 
+// Engraved faces on mouse-driven computers only: iOS and other mobile browsers draw the SVG
+// engrave filter at low resolution, so touch devices get the flat, sharp set.
+const ENGRAVE = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
 export function faceUrl(f) {
-  return "assets/svg/tiles/" + TILE_SLUGS[f % FACE_COUNT] + ".svg?v=" + ASSET_VERSION;
+  return "assets/svg/" + (ENGRAVE ? "tiles-engrave/" : "tiles/") + TILE_SLUGS[f % FACE_COUNT] + ".svg?v=" + ASSET_VERSION;
 }
 export function faceName(f) { return NAMES[f % FACE_COUNT]; }
 export function faceSVG(f) {
