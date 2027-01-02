@@ -474,3 +474,21 @@ body.menu-auto.menu-open .menu-tab { right: 252px; }
 .tile-cast.gone {
   display: none;
 }
+
+/* Portrait phones: the board takes the whole screen; everything else lives in a small dropdown (feel42) */
+.phone-menu-btn { display: none; }
+body.phone-ui .top, body.phone-ui .hud, body.phone-ui .mode-note, body.phone-ui .lab, body.phone-ui .foot, body.phone-ui .menu-tab { display: none !important; }
+body.phone-ui .table-wrap { isolation: isolate; margin: 0; border-width: 0; border-radius: 0; height: 100vh; height: 100dvh; min-height: 0 !important; flex: none; }
+body.phone-ui .table-wrap::before { inset: 6px; }
+body.phone-ui .phone-menu-btn { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 42; width: 38px; height: 38px; padding: 0; border-radius: 10px; background: rgba(10, 24, 17, 0.72); border: 1px solid rgba(236, 210, 154, 0.45); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+body.phone-ui .phone-menu-btn span { display: block; width: 16px; height: 2px; border-radius: 1px; background: #f3e6c4; transition: transform 0.18s ease, opacity 0.18s ease; }
+body.phone-ui.phone-menu-open .phone-menu-btn span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+body.phone-ui.phone-menu-open .phone-menu-btn span:nth-child(2) { opacity: 0; }
+body.phone-ui.phone-menu-open .phone-menu-btn span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+body.phone-ui #sideMenu { display: none; background: linear-gradient(180deg, #1f1710, #0f1d15); top: calc(52px + env(safe-area-inset-top)); right: 8px; left: auto; bottom: auto; width: min(300px, calc(100vw - 16px)); height: auto; max-height: calc(100dvh - 64px); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); transform: none; transition: none; flex-flow: column nowrap; gap: 10px; }
+body.phone-ui.phone-menu-open #sideMenu { display: flex; }
+body.phone-ui #sideMenu .sm-head { display: none; }
+body.phone-ui #sideMenu .sm-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+body.phone-ui #sideMenu .sm-modes button { padding: 7px 2px; font-size: 12px; line-height: 1.2; }
+body.phone-ui #smPin, body.phone-ui #sideMenu label:has(#smPin) { display: none; }
+body.phone-ui:not(.fullscreen-mode) #smExit { display: none; }

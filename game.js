@@ -1,13 +1,13 @@
 // Panda Pavilion test build: six modes on top of the verified single-solution solvers.
-import * as C from "./solver/classic.mjs?v=feel41";
-import * as G from "./solver/gen.mjs?v=feel41";
-import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel41";
-import { rerollClassic } from "./solver/reroll.mjs?v=feel41";
-import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel41";
-import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel41";
-import { assignVisualFaces } from "./solver/visual.mjs?v=feel41";
-import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel41";
-import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel41";
+import * as C from "./solver/classic.mjs?v=feel42";
+import * as G from "./solver/gen.mjs?v=feel42";
+import { countClassic, classicWitness } from "./solver/solver.mjs?v=feel42";
+import { rerollClassic } from "./solver/reroll.mjs?v=feel42";
+import { trayPick, buildTrayDeal } from "./solver/tray.mjs?v=feel42";
+import { newPlayer, scoreBoard, updatePlayer } from "./solver/engine.mjs?v=feel42";
+import { assignVisualFaces } from "./solver/visual.mjs?v=feel42";
+import { loadDDA, saveDDA, recordBoard, ddaLevers, telemetrySummary } from "./dda.js?v=feel42";
+import { faceSVG, faceName, backSVG, FACE_COUNT } from "./faces.js?v=feel42";
 
 const MODES = {
   classic: { label: "Classic", kind: "pair", note: "Match two identical free tiles. Every tile is face-up." },
@@ -374,8 +374,23 @@ function buildTiles() {
 }
 
 // Portrait phones: let the felt run down to the bottom of the screen instead of a fixed box.
+let phoneUI = false;
+function applyPhoneUI() {
+  const on = window.innerWidth < 760 && window.innerHeight > window.innerWidth;
+  if (on === phoneUI) return;
+  phoneUI = on;
+  document.body.classList.toggle("phone-ui", on);
+  if (on) $("sideMenu").hidden = false;
+  else { closePhoneMenu(); $("sideMenu").hidden = !document.body.classList.contains("fullscreen-mode"); }
+}
+function closePhoneMenu() {
+  document.body.classList.remove("phone-menu-open");
+  $("phoneMenuBtn").setAttribute("aria-expanded", "false");
+}
 function sizeFelt() {
+  applyPhoneUI();
   const wrap = table.parentElement;
+  if (phoneUI) { wrap.style.minHeight = ""; return; }
   const tall = window.innerWidth < 760 && window.innerHeight > window.innerWidth && !document.body.classList.contains("fullscreen-mode");
   if (!tall) { wrap.style.minHeight = ""; return; }
   const top = wrap.getBoundingClientRect().top + window.scrollY;
@@ -408,7 +423,7 @@ function layout() {
     const ux = spanX + depthX + maxLayer * lift + 0.14 + (side ? 2.0 : 0);
     const uy = spanY + depthY + maxLayer * lift + 0.14 + (side ? 0 : 2.0);
     const aw = W - padX * 2 - (side ? 44 + 32 : 0);
-    const ah = H - padY * 2 - (side ? 0 : 14 + 52);
+    const ah = H - padY * 2 - (side ? 0 : 14 + 52) - (phoneUI ? 40 : 0);
     return Math.min(aw / ux, (ah / Math.max(uy, side ? 2.15 : 0)) * 0.76);
   };
   const sideTray = trayOn && (W >= 620 || twIf(true) > twIf(false));
@@ -421,7 +436,8 @@ function layout() {
   const dockChromeW = 32; // padding + 8px grid gap + border
   const dockChromeH = 52; // header + padding + 8px grid gap + border
   const availW = sideTray ? (W - padX * 2 - gapBetween - dockChromeW) : (W - padX * 2);
-  const availH = bottomTray ? (H - padY * 2 - gapBetween - dockChromeH) : (H - padY * 2);
+  const topInset = phoneUI ? 40 : 0; // keep tiles clear of the corner menu button
+  const availH = (bottomTray ? (H - padY * 2 - gapBetween - dockChromeH) : (H - padY * 2)) - topInset;
   const effUnitsX = sideTray ? (unitsX + 2.0) : unitsX;
   const effUnitsY = bottomTray ? (unitsY + 2.0) : Math.max(unitsY, sideTray ? 2.15 : 0);
 
@@ -447,6 +463,7 @@ function layout() {
     boardTop = snap((H - totalH) / 2);
   }
 
+  boardTop = snap(boardTop + topInset / 2);
   const offX = snap(boardLeft + maxLayer * lift * tw);
   const offY = snap(boardTop + maxLayer * lift * th);
   table.style.setProperty("--tw", tw + "px");
@@ -1563,10 +1580,19 @@ function updateMenuTab() {
   const fs = document.body.classList.contains("fullscreen-mode");
   $("menuTab").hidden = !(fs && menuPin === "auto");
 }
-function closeAutoMenu() { if (menuPin === "auto") document.body.classList.remove("menu-open"); }
+function closeAutoMenu() { if (menuPin === "auto") document.body.classList.remove("menu-open"); closePhoneMenu(); }
+$("phoneMenuBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const open = !document.body.classList.contains("phone-menu-open");
+  document.body.classList.toggle("phone-menu-open", open);
+  $("phoneMenuBtn").setAttribute("aria-expanded", String(open));
+});
+$("smModes").addEventListener("click", (e) => { if (e.target.closest("button")) closePhoneMenu(); });
+table.addEventListener("pointerdown", () => closePhoneMenu());
 $("smPin").addEventListener("change", () => { menuPin = $("smPin").value === "auto" ? "auto" : "pin"; store.set("heirloom.menu", menuPin); applyMenuMode(); });
 $("menuTab").addEventListener("click", () => { document.body.classList.toggle("menu-open"); });
 $("smClose").addEventListener("click", () => {
+  if (phoneUI) { closePhoneMenu(); return; }
   if (menuPin === "pin") { menuPin = "auto"; store.set("heirloom.menu", menuPin); applyMenuMode(); }
   else document.body.classList.remove("menu-open");
 });
